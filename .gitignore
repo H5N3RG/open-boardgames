@@ -1,0 +1,6 @@
+build/
+dist/
+*.AppImage
+packaging/tools/
+build-release/
+build-portable/

@@ -1,0 +1,11 @@
+#!/usr/bin/env xdg-open
+[Desktop Entry]
+Type=Application
+Name=3D Schach
+GenericName=Chess
+Comment=Netzwerkfähiges 3D-Schachspiel
+Exec=chess3d
+Icon=chess3d
+Terminal=false
+Categories=Game;BoardGame;
+Keywords=Schach;Chess;3D;

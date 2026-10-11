@@ -1,0 +1,5 @@
+#!/bin/sh
+# Startpunkt des AppImages
+HERE="$(dirname "$(readlink -f "$0")")"
+export CHESS3D_DATA="$HERE/usr/share/chess3d"
+exec "$HERE/usr/bin/chess3d" "$@"
