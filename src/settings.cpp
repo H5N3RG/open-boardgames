@@ -5,6 +5,12 @@
 #include <fstream>
 #include <map>
 
+#ifdef __ANDROID__
+#include <android_native_app_glue.h>
+// Von raylib (rcore_android.c) bereitgestellt, aber nicht im Public-Header.
+extern "C" struct android_app* GetAndroidApp(void);
+#endif
+
 const TimeControl TIME_CONTROLS[] = {
     {"Ohne Uhr", 0, 0},       {"Bullet 1+0", 60, 0},   {"Blitz 3+2", 180, 2},
     {"Blitz 5+0", 300, 0},    {"Schnell 10+5", 600, 5}, {"Schnell 15+10", 900, 10},
@@ -13,9 +19,18 @@ const TimeControl TIME_CONTROLS[] = {
 const int TIME_CONTROL_COUNT = sizeof(TIME_CONTROLS) / sizeof(TIME_CONTROLS[0]);
 
 std::string Settings::configDir() {
+#ifdef __ANDROID__
+    // App-interner Speicher, z.B. /data/user/0/de.chess3d/files/chess3d.
+    // Kein Dateimanager-Zugriff noetig, keine Berechtigung erforderlich.
+    if (struct android_app* app = GetAndroidApp())
+        if (app->activity && app->activity->internalDataPath)
+            return std::string(app->activity->internalDataPath) + "/chess3d";
+    return ".";
+#else
     if (const char* x = std::getenv("XDG_CONFIG_HOME"); x && *x) return std::string(x) + "/chess3d";
     if (const char* h = std::getenv("HOME"); h && *h) return std::string(h) + "/.config/chess3d";
     return ".";
+#endif
 }
 
 void Settings::load() {

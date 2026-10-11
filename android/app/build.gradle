@@ -1,0 +1,68 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'de.chess3d'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'de.chess3d'
+        minSdk 28
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+        ndkVersion '27.3.13750724'
+
+        externalNativeBuild {
+            cmake {
+                // PLATFORM=Android MUSS explizit sein: raylib erkennt die
+                // NDK-Toolchain nicht von selbst (sonst Desktop-Build!).
+                arguments '-DPLATFORM=Android',
+                          '-DCHESS3D_ANDROID_LIB=ON',
+                          '-DANDROID_STL=c++_shared',
+                          '-DBUILD_SHARED_LIBS=OFF'
+                // arm64: echte Geraete + Waydroid (meldet arm64-v8a).
+                // x86_64: Waydroid ohne ARM-Translation + Emulatoren.
+                abiFilters 'arm64-v8a', 'x86_64'
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+            jniDebuggable true
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+
+    sourceSets {
+        main {
+            // Repo-Assets (Modelle, Font, Icon) ohne Duplikate einpacken.
+            // Pfad relativ zum Modulverzeichnis android/app.
+            assets.srcDirs += ['../../assets']
+        }
+    }
+
+    // Fertige APKs zusaetzlich nach android/build/ kopieren.
+    applicationVariants.all { variant ->
+        def copyTask = tasks.register("copy${variant.name.capitalize()}Apk", Copy) {
+            from(layout.buildDirectory.dir("outputs/apk/${variant.name}")) {
+                include '*.apk'
+            }
+            into("${rootDir}/build")
+        }
+        variant.assembleProvider.configure { finalizedBy(copyTask) }
+    }
+}

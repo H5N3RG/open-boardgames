@@ -33,6 +33,31 @@ packaging/build_appimage.sh --assets   # vorher Modelle und Icon mit Blender neu
 
 Ergebnis: `dist/Chess3D-x86_64.AppImage`
 
+## Android
+
+Android-Port (NativeActivity, OpenGL ES 2.0) im Verzeichnis `android/`. Alle
+`src/`-Anpassungen dafür sind per `#ifdef __ANDROID__` gekapselt; der
+Desktop-Build ist unverändert.
+
+```sh
+export ANDROID_HOME=$HOME/Android/Sdk   # oder ANDROID_SDK_ROOT
+cd android
+gradle assembleDebug                    # benoetigt NDK 27 + Build-Tools 37
+```
+
+Ergebnis: `android/build/app-debug.apk` (ABIs `arm64-v8a`, `x86_64`).
+Paket-ID `de.chess3d`, Querformat, Internetsperre nur fürs Netzwerkspiel
+(Hosten/Beitreten per TCP wie auf dem Desktop).
+
+Steuerung auf dem Touchscreen: Tappen/Ziehen wie Linksklick (Figuren wählen
+und ziehen), Zwei-Finger-Ziehen dreht die Kamera, Auf-/Zuziehen zoomt.
+Menüs funktionieren wie auf dem Desktop.
+
+Bekannte Einschränkungen: Texteingaben (Spielername, Host, Chat) brauchen
+eine (USB-/Bluetooth-)Tastatur, da raylib keine Bildschirmtastatur öffnet;
+PGN-Dateien und Einstellungen liegen im app-internen Speicher statt im
+Heimverzeichnis.
+
 ## Assets
 
 `blender/make_assets.py` erzeugt alle Figuren (Staunton-Stil), den Brettrahmen und das Icon:

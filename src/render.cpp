@@ -5,6 +5,7 @@
 #include <functional>
 
 #include "gui.hpp"
+#include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
 #include "settings.hpp"
@@ -33,6 +34,65 @@ const int PIECE_THEME_COUNT = sizeof(PIECE_THEMES) / sizeof(PIECE_THEMES[0]);
 
 namespace {
 
+// Asset-Pfad zusammensetzen. Auf Android ist dir == "" (APK-Assets ueber den
+// AAssetManager) und Pfade muessen relativ ohne fuehrenden '/' sein.
+std::string assetJoin(const std::string& dir, const std::string& rest) {
+    return dir.empty() ? rest : dir + "/" + rest;
+}
+
+// OpenGL ES 2.0 (Android) versteht kein "#version 330"; dort gilt GLSL ES 1.00.
+#ifdef __ANDROID__
+const char* VS = R"(attribute vec3 vertexPosition;
+attribute vec2 vertexTexCoord;
+attribute vec3 vertexNormal;
+attribute vec4 vertexColor;
+uniform mat4 mvp;
+uniform mat4 matModel;
+uniform mat4 matNormal;
+varying vec3 fragPos;
+varying vec2 fragTexCoord;
+varying vec3 fragNormal;
+varying vec4 fragColor;
+void main() {
+    fragPos = vec3(matModel * vec4(vertexPosition, 1.0));
+    fragTexCoord = vertexTexCoord;
+    fragColor = vertexColor;
+    fragNormal = normalize(vec3(matNormal * vec4(vertexNormal, 0.0)));
+    gl_Position = mvp * vec4(vertexPosition, 1.0);
+}
+)";
+
+const char* FS = R"(precision mediump float;
+varying vec3 fragPos;
+varying vec2 fragTexCoord;
+varying vec3 fragNormal;
+varying vec4 fragColor;
+uniform sampler2D texture0;
+uniform vec4 colDiffuse;
+uniform vec3 viewPos;
+uniform vec3 lightDir;
+uniform vec3 ambient;
+uniform float lit;
+uniform float specStrength;
+uniform float shininess;
+void main() {
+    vec4 base = texture2D(texture0, fragTexCoord) * colDiffuse * fragColor;
+    if (lit < 0.5) { gl_FragColor = base; return; }
+    vec3 n = normalize(fragNormal);
+    vec3 L = normalize(-lightDir);
+    vec3 V = normalize(viewPos - fragPos);
+    vec3 H = normalize(L + V);
+    float diff = max(dot(n, L), 0.0);
+    float fill = max(dot(n, normalize(vec3(0.6, 0.35, 0.7))), 0.0) * 0.22;
+    float spec = pow(max(dot(n, H), 0.0), shininess) * specStrength;
+    float rim = pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.28;
+    // leichte Verdunkelung nahe dem Brett (Kontaktschatten)
+    float ao = mix(0.72, 1.0, clamp(abs(fragPos.y) * 3.0, 0.0, 1.0));
+    vec3 c = base.rgb * (ambient + diff * 0.78 + fill) * ao + vec3(spec) + rim * vec3(0.55, 0.65, 0.9);
+    gl_FragColor = vec4(c, base.a);
+}
+)";
+#else
 const char* VS = R"(#version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
@@ -85,6 +145,7 @@ void main() {
     finalColor = vec4(c, base.a);
 }
 )";
+#endif
 
 Texture2D makeTexture(int size, const std::function<float(float, float)>& alphaAt) {
     Image img = GenImageColor(size, size, BLANK);
@@ -133,12 +194,12 @@ bool Scene::init(const std::string& dir) {
         for (int i = 0; i < m.materialCount; i++) m.materials[i].shader = shader_;
     };
     for (int t = PAWN; t <= KING; t++) {
-        std::string p = dir + "/models/" + names[t] + ".glb";
+        std::string p = assetJoin(dir, std::string("models/") + names[t] + ".glb");
         pieces_[t] = LoadModel(p.c_str());
         if (pieces_[t].meshCount == 0) ok = false;
         useShader(pieces_[t]);
     }
-    frame_ = LoadModel((dir + "/models/frame.glb").c_str());
+    frame_ = LoadModel(assetJoin(dir, "models/frame.glb").c_str());
     if (frame_.meshCount == 0) ok = false;
     useShader(frame_);
     square_ = LoadModelFromMesh(GenMeshCube(1.0f, 0.12f, 1.0f));
@@ -205,6 +266,30 @@ void Scene::update(float dt, bool input) {
             yaw_ -= d.x * 0.006f;
             pitch_ += d.y * 0.004f;
             seekYaw_ = false;
+        }
+        // Touchscreen (Android): Zwei-Finger-Ziehen dreht, Auf-/Zuziehen zoomt.
+        // Ein-Finger-Eingaben laufen ueber die Maus-Emulation (Figuren ziehen).
+        static bool havePrevTouch = false;
+        if (GetTouchPointCount() >= 2) {
+            static Vector2 prevA{}, prevB{};
+            Vector2 a = GetTouchPosition(0), b = GetTouchPosition(1);
+            if (!havePrevTouch) {
+                prevA = a;
+                prevB = b;
+                havePrevTouch = true;
+            } else {
+                Vector2 midPrev = {(prevA.x + prevB.x) * 0.5f, (prevA.y + prevB.y) * 0.5f};
+                Vector2 midNow = {(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f};
+                yaw_ -= (midNow.x - midPrev.x) * 0.008f;
+                pitch_ += (midNow.y - midPrev.y) * 0.006f;
+                float dPrev = Vector2Distance(prevA, prevB), dNow = Vector2Distance(a, b);
+                if (dPrev > 1.0f && dNow > 1.0f) dist_ *= dPrev / dNow;
+                seekYaw_ = false;
+                prevA = a;
+                prevB = b;
+            }
+        } else {
+            havePrevTouch = false;
         }
         float rot = (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A) ? 1.f : 0.f) -
                     (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D) ? 1.f : 0.f);

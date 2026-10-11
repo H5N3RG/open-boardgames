@@ -43,6 +43,11 @@ enum {
 const float ANIM_DURATION[4] = {0.6f, 0.36f, 0.2f, 0.0f};
 
 std::string findAssetDir() {
+#ifdef __ANDROID__
+    // APK-Assets werden von raylib ueber den AAssetManager mit relativen
+    // Pfaden ("models/king.glb") geladen; assetJoin() haengt sie ohne '/' an.
+    return "";
+#else
     std::vector<fs::path> candidates;
     if (const char* e = std::getenv("CHESS3D_DATA")) candidates.emplace_back(e);
     std::error_code ec;
@@ -57,6 +62,12 @@ std::string findAssetDir() {
     for (auto& c : candidates)
         if (fs::exists(c / "models/king.glb")) return fs::weakly_canonical(c).string();
     return "assets";
+#endif
+}
+
+// Wie findAssetDir, aber ohne fuehrenden '/' bei leerem dir (Android).
+std::string assetJoin(const std::string& dir, const std::string& rest) {
+    return dir.empty() ? rest : dir + "/" + rest;
 }
 
 std::string formatClock(double s) {
@@ -189,23 +200,32 @@ private:
 // ================================================================ Setup
 
 void App::initWindow() {
-    unsigned flags = FLAG_WINDOW_RESIZABLE;
+    unsigned flags = 0;
+#ifndef __ANDROID__
+    flags |= FLAG_WINDOW_RESIZABLE;
+#endif
     if (cfg.msaa) flags |= FLAG_MSAA_4X_HINT;
     if (!shotFile.empty()) flags |= FLAG_WINDOW_HIDDEN;
     if (cfg.vsync) flags |= FLAG_VSYNC_HINT;
     SetConfigFlags(flags);
     SetTraceLogLevel(LOG_WARNING);
     InitWindow(1280, 800, "3D Schach");
+#ifndef __ANDROID__
     SetWindowMinSize(800, 560);
     SetExitKey(KEY_NULL);
     SetTargetFPS(cfg.vsync ? 0 : 240);
-    Image icon = LoadImage((assetDir + "/icon.png").c_str());
+    Image icon = LoadImage(assetJoin(assetDir, "icon.png").c_str());
     if (icon.data) {
         ImageFormat(&icon, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
         SetWindowIcon(icon);
         UnloadImage(icon);
     }
     if (cfg.fullscreen && shotFile.empty()) ToggleBorderlessWindowed();
+#else
+    // Android: Fenstergroesse kommt vom System (Vollbild); kein Icon, kein
+    // Borderless-Umschalten. ExitKey bleibt Standard (Zurueck-Taste frisst raylib).
+    SetTargetFPS(cfg.vsync ? 0 : 240);
+#endif
 }
 
 void App::run() {
@@ -216,7 +236,7 @@ void App::run() {
     initWindow();
     sfx::init();
     sfx::setVolume(cfg.volume);
-    gui::init(assetDir + "/fonts/DejaVuSans-Bold.ttf");
+    gui::init(assetJoin(assetDir, "fonts/DejaVuSans-Bold.ttf"));
     gui::setPanelAlpha(cfg.uiAlpha);
     if (!scene.init(assetDir)) {
         TraceLog(LOG_ERROR, "Assets nicht gefunden in %s", assetDir.c_str());
@@ -401,6 +421,7 @@ void App::select(int sq) {
 void App::handleBoardInput() {
     hl.hover = -1;
     if (popup != Popup::None || gui::mouseOverUi()) return;
+    if (GetTouchPointCount() >= 2) return;  // Zwei-Finger-Geste = Kamera, kein Zug
     int sq = scene.pickSquare(GetMousePosition(), game.pos);
     if (!humanToMove()) {
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) select(-1);
@@ -518,8 +539,13 @@ void App::timeoutFor(int color) {
 }
 
 void App::savePgn() {
+#ifdef __ANDROID__
+    // Kein HOME auf Android: interner Speicher (siehe Settings::configDir).
+    fs::path dir = fs::path(Settings::configDir()) / "partien";
+#else
     const char* home = std::getenv("HOME");
     fs::path dir = fs::path(home ? home : ".") / "chess3d-partien";
+#endif
     std::error_code ec;
     fs::create_directories(dir, ec);
     char name[64];

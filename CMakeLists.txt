@@ -24,7 +24,7 @@ FetchContent_MakeAvailable(raylib)
 
 find_package(Threads REQUIRED)
 
-add_executable(chess3d
+set(CHESS3D_SOURCES
   src/main.cpp
   src/chess.cpp
   src/ai.cpp
@@ -33,6 +33,24 @@ add_executable(chess3d
   src/settings.cpp
   src/render.cpp
   src/audio.cpp)
+
+# Android-Port (siehe android/): NativeActivity-Lib statt Desktop-Programm.
+# Wird aus android/app/src/main/cpp/CMakeLists.txt mit -DCHESS3D_ANDROID_LIB=ON eingebunden.
+option(CHESS3D_ANDROID_LIB "Als Android-NativeActivity-Lib bauen (kein Desktop-Programm, keine Tests)" OFF)
+
+if(CHESS3D_ANDROID_LIB)
+  add_library(chess3d SHARED ${CHESS3D_SOURCES})
+  target_compile_definitions(chess3d PRIVATE CHESS3D_VERSION="${PROJECT_VERSION}")
+  target_link_libraries(chess3d PRIVATE raylib log android)
+  target_compile_options(chess3d PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+  # Das NativeActivity-Entrypoint-Symbol aus raylibs nativem Glue erzwingen:
+  # raylib wird statisch gelinkt, sonst wuerde der Linker ANativeActivity_onCreate
+  # verwerfen und die App stuerzt beim Start sofort ab.
+  target_link_options(chess3d PRIVATE "-uANativeActivity_onCreate")
+  # NDK-Header fuer android_native_app_glue.h (Settings-Pfad im internen Speicher)
+  target_include_directories(chess3d PRIVATE ${ANDROID_NDK}/sources/android/native_app_glue)
+else()
+add_executable(chess3d ${CHESS3D_SOURCES})
 target_compile_definitions(chess3d PRIVATE CHESS3D_VERSION="${PROJECT_VERSION}")
 target_link_libraries(chess3d PRIVATE raylib Threads::Threads)
 target_compile_options(chess3d PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
@@ -49,3 +67,4 @@ add_executable(ai_test tests/ai_test.cpp src/ai.cpp src/chess.cpp)
 target_link_libraries(ai_test PRIVATE Threads::Threads)
 add_test(NAME perft COMMAND perft_test)
 add_test(NAME ai COMMAND ai_test)
+endif()
