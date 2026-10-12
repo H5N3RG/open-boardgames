@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(chess3d VERSION 1.0.0 LANGUAGES C CXX)
+project(openboardgames VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,47 +24,43 @@ FetchContent_MakeAvailable(raylib)
 
 find_package(Threads REQUIRED)
 
-set(CHESS3D_SOURCES
+# Anwendung: Fenster, Spielauswahl, gemeinsame Oberflaeche und Dienste
+set(SHELL_SOURCES
+  src/shell/shell.cpp
+  src/shell/gui.cpp
+  src/shell/audio.cpp
+  src/shell/net.cpp
+  src/shell/ini.cpp
+  src/shell/settings.cpp
+  src/shell/platform_linux.cpp)
+
+# Spiele: je ein eigenstaendiges Modul unter src/games/<id>/
+set(CHESS_SOURCES
+  src/games/chess/module.cpp
+  src/games/chess/chess.cpp
+  src/games/chess/ai.cpp
+  src/games/chess/render.cpp
+  src/games/chess/settings.cpp)
+
+add_executable(openboardgames
   src/main.cpp
-  src/chess.cpp
-  src/ai.cpp
-  src/net.cpp
-  src/gui.cpp
-  src/settings.cpp
-  src/render.cpp
-  src/audio.cpp)
-
-# Android-Port (siehe android/): NativeActivity-Lib statt Desktop-Programm.
-# Wird aus android/app/src/main/cpp/CMakeLists.txt mit -DCHESS3D_ANDROID_LIB=ON eingebunden.
-option(CHESS3D_ANDROID_LIB "Als Android-NativeActivity-Lib bauen (kein Desktop-Programm, keine Tests)" OFF)
-
-if(CHESS3D_ANDROID_LIB)
-  add_library(chess3d SHARED ${CHESS3D_SOURCES})
-  target_compile_definitions(chess3d PRIVATE CHESS3D_VERSION="${PROJECT_VERSION}")
-  target_link_libraries(chess3d PRIVATE raylib log android)
-  target_compile_options(chess3d PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
-  # Das NativeActivity-Entrypoint-Symbol aus raylibs nativem Glue erzwingen:
-  # raylib wird statisch gelinkt, sonst wuerde der Linker ANativeActivity_onCreate
-  # verwerfen und die App stuerzt beim Start sofort ab.
-  target_link_options(chess3d PRIVATE "-uANativeActivity_onCreate")
-  # NDK-Header fuer android_native_app_glue.h (Settings-Pfad im internen Speicher)
-  target_include_directories(chess3d PRIVATE ${ANDROID_NDK}/sources/android/native_app_glue)
-else()
-add_executable(chess3d ${CHESS3D_SOURCES})
-target_compile_definitions(chess3d PRIVATE CHESS3D_VERSION="${PROJECT_VERSION}")
-target_link_libraries(chess3d PRIVATE raylib Threads::Threads)
-target_compile_options(chess3d PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+  src/games/games.cpp
+  ${SHELL_SOURCES}
+  ${CHESS_SOURCES})
+target_include_directories(openboardgames PRIVATE src)
+target_compile_definitions(openboardgames PRIVATE OBG_VERSION="${PROJECT_VERSION}")
+target_link_libraries(openboardgames PRIVATE raylib Threads::Threads)
+target_compile_options(openboardgames PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 # Portabler fuer das AppImage: C++-Runtime statisch einbinden
-target_link_options(chess3d PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
+target_link_options(openboardgames PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
 
-install(TARGETS chess3d RUNTIME DESTINATION bin)
-install(DIRECTORY assets/ DESTINATION share/chess3d)
+install(TARGETS openboardgames RUNTIME DESTINATION bin)
+install(DIRECTORY assets/ DESTINATION share/openboardgames)
 
 # Tests: ctest --test-dir build
 enable_testing()
-add_executable(perft_test tests/perft.cpp src/chess.cpp)
-add_executable(ai_test tests/ai_test.cpp src/ai.cpp src/chess.cpp)
+add_executable(perft_test tests/perft.cpp src/games/chess/chess.cpp)
+add_executable(ai_test tests/ai_test.cpp src/games/chess/ai.cpp src/games/chess/chess.cpp)
 target_link_libraries(ai_test PRIVATE Threads::Threads)
 add_test(NAME perft COMMAND perft_test)
 add_test(NAME ai COMMAND ai_test)
-endif()

@@ -3,7 +3,7 @@
 #   blender --background --factory-startup --python blender/make_assets.py -- <projektverzeichnis>
 #
 # Ausgabe:
-#   assets/models/{pawn,knight,bishop,rook,queen,king,frame}.glb
+#   assets/games/chess/models/{pawn,knight,bishop,rook,queen,king,frame}.glb
 #   assets/icon.png   (256x256 Icon, gerendert mit Cycles)
 #
 # Masseinheit: 1.0 = Kantenlaenge eines Feldes. Figuren stehen mit dem Fuss auf z=0.
@@ -17,7 +17,7 @@ from mathutils import Matrix, Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ROOT = os.path.abspath(argv[0] if argv else os.path.join(os.path.dirname(__file__), ".."))
-MODEL_DIR = os.path.join(ROOT, "assets", "models")
+MODEL_DIR = os.path.join(ROOT, "assets", "games", "chess", "models")
 ICON_PATH = os.path.join(ROOT, "assets", "icon.png")
 os.makedirs(MODEL_DIR, exist_ok=True)
 

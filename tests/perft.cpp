@@ -1,6 +1,6 @@
 // Perft-Test des Zuggenerators gegen bekannte Referenzwerte.
 #include <cstdio>
-#include "../src/chess.hpp"
+#include "../src/games/chess/chess.hpp"
 using namespace chess;
 
 static uint64_t perft(Position& p, int depth) {

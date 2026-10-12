@@ -6,7 +6,7 @@
 #include "chess.hpp"
 #include "raylib.h"
 
-struct Settings;
+struct ChessSettings;
 
 struct BoardTheme {
     const char* name;
@@ -49,7 +49,7 @@ public:
     void clearAnimations() { anims_.clear(); fades_.clear(); }
     bool animating() const { return !anims_.empty(); }
 
-    void draw(const chess::Position& pos, const Highlights& h, const Settings& s);
+    void draw(const chess::Position& pos, const Highlights& h, const ChessSettings& s);
     int pickSquare(Vector2 mouse, const chess::Position& pos) const;
 
     static Vector3 squareCenter(int sq);
@@ -72,5 +72,5 @@ private:
     void setLit(bool lit, float spec = 0.3f, float shine = 32.f);
     void drawPiece(int piece, Vector3 pos, Color tint, float scaleY, float alpha);
     void drawQuad(int sq, Texture2D tex, Color c, float size, float y);
-    Color pieceColor(int piece, const Settings& s) const;
+    Color pieceColor(int piece, const ChessSettings& s) const;
 };

@@ -4,11 +4,12 @@
 #include <cmath>
 #include <functional>
 
-#include "gui.hpp"
+#include "shell/gui.hpp"
 #include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
 #include "settings.hpp"
+#include "shell/platform.hpp"
 
 using namespace chess;
 
@@ -34,65 +35,8 @@ const int PIECE_THEME_COUNT = sizeof(PIECE_THEMES) / sizeof(PIECE_THEMES[0]);
 
 namespace {
 
-// Asset-Pfad zusammensetzen. Auf Android ist dir == "" (APK-Assets ueber den
-// AAssetManager) und Pfade muessen relativ ohne fuehrenden '/' sein.
-std::string assetJoin(const std::string& dir, const std::string& rest) {
-    return dir.empty() ? rest : dir + "/" + rest;
-}
-
-// OpenGL ES 2.0 (Android) versteht kein "#version 330"; dort gilt GLSL ES 1.00.
-#ifdef __ANDROID__
-const char* VS = R"(attribute vec3 vertexPosition;
-attribute vec2 vertexTexCoord;
-attribute vec3 vertexNormal;
-attribute vec4 vertexColor;
-uniform mat4 mvp;
-uniform mat4 matModel;
-uniform mat4 matNormal;
-varying vec3 fragPos;
-varying vec2 fragTexCoord;
-varying vec3 fragNormal;
-varying vec4 fragColor;
-void main() {
-    fragPos = vec3(matModel * vec4(vertexPosition, 1.0));
-    fragTexCoord = vertexTexCoord;
-    fragColor = vertexColor;
-    fragNormal = normalize(vec3(matNormal * vec4(vertexNormal, 0.0)));
-    gl_Position = mvp * vec4(vertexPosition, 1.0);
-}
-)";
-
-const char* FS = R"(precision mediump float;
-varying vec3 fragPos;
-varying vec2 fragTexCoord;
-varying vec3 fragNormal;
-varying vec4 fragColor;
-uniform sampler2D texture0;
-uniform vec4 colDiffuse;
-uniform vec3 viewPos;
-uniform vec3 lightDir;
-uniform vec3 ambient;
-uniform float lit;
-uniform float specStrength;
-uniform float shininess;
-void main() {
-    vec4 base = texture2D(texture0, fragTexCoord) * colDiffuse * fragColor;
-    if (lit < 0.5) { gl_FragColor = base; return; }
-    vec3 n = normalize(fragNormal);
-    vec3 L = normalize(-lightDir);
-    vec3 V = normalize(viewPos - fragPos);
-    vec3 H = normalize(L + V);
-    float diff = max(dot(n, L), 0.0);
-    float fill = max(dot(n, normalize(vec3(0.6, 0.35, 0.7))), 0.0) * 0.22;
-    float spec = pow(max(dot(n, H), 0.0), shininess) * specStrength;
-    float rim = pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.28;
-    // leichte Verdunkelung nahe dem Brett (Kontaktschatten)
-    float ao = mix(0.72, 1.0, clamp(abs(fragPos.y) * 3.0, 0.0, 1.0));
-    vec3 c = base.rgb * (ambient + diff * 0.78 + fill) * ao + vec3(spec) + rim * vec3(0.55, 0.65, 0.9);
-    gl_FragColor = vec4(c, base.a);
-}
-)";
-#else
+// Zwei Shader-Dialekte: Desktop-GL 3.3 und GLSL ES 1.00 (OpenGL ES 2.0, kennt
+// kein "#version 330"). Gewaehlt wird zur Laufzeit anhand der GL-Version.
 const char* VS = R"(#version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
@@ -145,7 +89,63 @@ void main() {
     finalColor = vec4(c, base.a);
 }
 )";
+
+const char* VS_ES = R"(precision highp float;
+attribute vec3 vertexPosition;
+attribute vec2 vertexTexCoord;
+attribute vec3 vertexNormal;
+attribute vec4 vertexColor;
+uniform mat4 mvp;
+uniform mat4 matModel;
+uniform mat4 matNormal;
+varying vec3 fragPos;
+varying vec2 fragTexCoord;
+varying vec3 fragNormal;
+varying vec4 fragColor;
+void main() {
+    fragPos = vec3(matModel * vec4(vertexPosition, 1.0));
+    fragTexCoord = vertexTexCoord;
+    fragColor = vertexColor;
+    fragNormal = normalize(vec3(matNormal * vec4(vertexNormal, 0.0)));
+    gl_Position = mvp * vec4(vertexPosition, 1.0);
+}
+)";
+
+const char* FS_ES = R"(#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
 #endif
+varying vec3 fragPos;
+varying vec2 fragTexCoord;
+varying vec3 fragNormal;
+varying vec4 fragColor;
+uniform sampler2D texture0;
+uniform vec4 colDiffuse;
+uniform vec3 viewPos;
+uniform vec3 lightDir;
+uniform vec3 ambient;
+uniform float lit;
+uniform float specStrength;
+uniform float shininess;
+void main() {
+    vec4 base = texture2D(texture0, fragTexCoord) * colDiffuse * fragColor;
+    if (lit < 0.5) { gl_FragColor = base; return; }
+    vec3 n = normalize(fragNormal);
+    vec3 L = normalize(-lightDir);
+    vec3 V = normalize(viewPos - fragPos);
+    vec3 H = normalize(L + V);
+    float diff = max(dot(n, L), 0.0);
+    float fill = max(dot(n, normalize(vec3(0.6, 0.35, 0.7))), 0.0) * 0.22;
+    float spec = pow(max(dot(n, H), 0.0), shininess) * specStrength;
+    float rim = pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.28;
+    // leichte Verdunkelung nahe dem Brett (Kontaktschatten)
+    float ao = mix(0.72, 1.0, clamp(abs(fragPos.y) * 3.0, 0.0, 1.0));
+    vec3 c = base.rgb * (ambient + diff * 0.78 + fill) * ao + vec3(spec) + rim * vec3(0.55, 0.65, 0.9);
+    gl_FragColor = vec4(c, base.a);
+}
+)";
+
 
 Texture2D makeTexture(int size, const std::function<float(float, float)>& alphaAt) {
     Image img = GenImageColor(size, size, BLANK);
@@ -174,7 +174,8 @@ const float PIECE_HEIGHT[7] = {0, 0.56f, 0.8f, 0.82f, 0.68f, 0.9f, 1.07f};
 Vector3 Scene::squareCenter(int sq) { return {fileOf(sq) - 3.5f, 0.0f, 3.5f - rankOf(sq)}; }
 
 bool Scene::init(const std::string& dir) {
-    shader_ = LoadShaderFromMemory(VS, FS);
+    bool es = rlGetVersion() == RL_OPENGL_ES_20 || rlGetVersion() == RL_OPENGL_ES_30;
+    shader_ = es ? LoadShaderFromMemory(VS_ES, FS_ES) : LoadShaderFromMemory(VS, FS);
     shader_.locs[SHADER_LOC_MATRIX_MODEL] = GetShaderLocation(shader_, "matModel");
     shader_.locs[SHADER_LOC_MATRIX_NORMAL] = GetShaderLocation(shader_, "matNormal");
     locViewPos_ = GetShaderLocation(shader_, "viewPos");
@@ -194,12 +195,12 @@ bool Scene::init(const std::string& dir) {
         for (int i = 0; i < m.materialCount; i++) m.materials[i].shader = shader_;
     };
     for (int t = PAWN; t <= KING; t++) {
-        std::string p = assetJoin(dir, std::string("models/") + names[t] + ".glb");
+        std::string p = platform::join(dir, std::string("models/") + names[t] + ".glb");
         pieces_[t] = LoadModel(p.c_str());
         if (pieces_[t].meshCount == 0) ok = false;
         useShader(pieces_[t]);
     }
-    frame_ = LoadModel(assetJoin(dir, "models/frame.glb").c_str());
+    frame_ = LoadModel(platform::join(dir, "models/frame.glb").c_str());
     if (frame_.meshCount == 0) ok = false;
     useShader(frame_);
     square_ = LoadModelFromMesh(GenMeshCube(1.0f, 0.12f, 1.0f));
@@ -352,7 +353,7 @@ void Scene::setLit(bool lit, float spec, float shine) {
     SetShaderValue(shader_, locShine_, &shine, SHADER_UNIFORM_FLOAT);
 }
 
-Color Scene::pieceColor(int piece, const Settings& s) const {
+Color Scene::pieceColor(int piece, const ChessSettings& s) const {
     const PieceTheme& th = PIECE_THEMES[std::clamp(s.pieceTheme, 0, PIECE_THEME_COUNT - 1)];
     return colorOf(piece) == SIDE_WHITE ? th.white : th.black;
 }
@@ -372,7 +373,7 @@ void Scene::drawQuad(int sq, Texture2D tex, Color c, float size, float y) {
     DrawModelEx(quad_, p, {0, 1, 0}, 0, {size, 1, size}, c);
 }
 
-void Scene::draw(const Position& pos, const Highlights& h, const Settings& s) {
+void Scene::draw(const Position& pos, const Highlights& h, const ChessSettings& s) {
     const BoardTheme& bt = BOARD_THEMES[std::clamp(s.boardTheme, 0, BOARD_THEME_COUNT - 1)];
     const PieceTheme& pt = PIECE_THEMES[std::clamp(s.pieceTheme, 0, PIECE_THEME_COUNT - 1)];
 

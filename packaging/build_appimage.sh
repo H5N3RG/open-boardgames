@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Baut dist/Chess3D-x86_64.AppImage
+# Baut dist/OpenBoardgames-x86_64.AppImage
 #
 #   packaging/build_appimage.sh              # Binary im Ubuntu-22.04-Container (podman/docker) bauen
 #                                            #   -> laeuft auf allen Distros mit glibc >= 2.35
@@ -29,7 +29,7 @@ fi
 if [[ $NATIVE == 1 ]]; then
     BUILD="$ROOT/build-release"
     cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release
-    cmake --build "$BUILD" -j"$JOBS" --target chess3d
+    cmake --build "$BUILD" -j"$JOBS" --target openboardgames
 else
     BUILD="$ROOT/build-portable"
     # rootless podman: Container-root ist der eigene User; bei docker Besitz danach zurueckgeben
@@ -42,21 +42,21 @@ else
         apt-get install -y -qq --no-install-recommends build-essential cmake ca-certificates git \
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev >/dev/null
         cmake -S /src -B /src/build-portable -DCMAKE_BUILD_TYPE=Release
-        cmake --build /src/build-portable -j"$JOBS" --target chess3d
+        cmake --build /src/build-portable -j"$JOBS" --target openboardgames
         if [ -n "$FIXOWNER" ]; then $FIXOWNER; fi'
 fi
 
 APPDIR="$BUILD/AppDir"
 rm -rf "$APPDIR"
-install -Dm755 "$BUILD/chess3d" "$APPDIR/usr/bin/chess3d"
-strip "$APPDIR/usr/bin/chess3d"
-mkdir -p "$APPDIR/usr/share/chess3d"
-cp -r "$ROOT/assets/." "$APPDIR/usr/share/chess3d/"
+install -Dm755 "$BUILD/openboardgames" "$APPDIR/usr/bin/openboardgames"
+strip "$APPDIR/usr/bin/openboardgames"
+mkdir -p "$APPDIR/usr/share/openboardgames"
+cp -r "$ROOT/assets/." "$APPDIR/usr/share/openboardgames/"
 install -Dm755 "$ROOT/packaging/AppRun" "$APPDIR/AppRun"
-install -Dm644 "$ROOT/packaging/chess3d.desktop" "$APPDIR/chess3d.desktop"
-install -Dm644 "$ROOT/packaging/chess3d.desktop" "$APPDIR/usr/share/applications/chess3d.desktop"
-install -Dm644 "$ROOT/assets/icon.png" "$APPDIR/chess3d.png"
-install -Dm644 "$ROOT/assets/icon.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/chess3d.png"
+install -Dm644 "$ROOT/packaging/openboardgames.desktop" "$APPDIR/openboardgames.desktop"
+install -Dm644 "$ROOT/packaging/openboardgames.desktop" "$APPDIR/usr/share/applications/openboardgames.desktop"
+install -Dm644 "$ROOT/assets/icon.png" "$APPDIR/openboardgames.png"
+install -Dm644 "$ROOT/assets/icon.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/openboardgames.png"
 
 mkdir -p "$TOOLS"
 TOOL="$TOOLS/appimagetool-x86_64.AppImage"
@@ -65,6 +65,6 @@ if [[ ! -x "$TOOL" ]]; then
     chmod +x "$TOOL"
 fi
 mkdir -p "$ROOT/dist"
-ARCH=x86_64 "$TOOL" --no-appstream "$APPDIR" "$ROOT/dist/Chess3D-x86_64.AppImage" >/dev/null
-echo "glibc-Mindestversion: $(objdump -T "$APPDIR/usr/bin/chess3d" | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1)"
-echo "Fertig: $ROOT/dist/Chess3D-x86_64.AppImage"
+ARCH=x86_64 "$TOOL" --no-appstream "$APPDIR" "$ROOT/dist/OpenBoardgames-x86_64.AppImage" >/dev/null
+echo "glibc-Mindestversion: $(objdump -T "$APPDIR/usr/bin/openboardgames" | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1)"
+echo "Fertig: $ROOT/dist/OpenBoardgames-x86_64.AppImage"

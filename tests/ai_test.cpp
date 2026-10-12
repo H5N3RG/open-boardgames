@@ -1,7 +1,7 @@
 // KI-Test: findet erzwungene Matts und haelt Zeitlimits ein.
 #include <chrono>
 #include <cstdio>
-#include "../src/ai.hpp"
+#include "../src/games/chess/ai.hpp"
 using namespace chess;
 
 int main() {

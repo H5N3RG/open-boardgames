@@ -1,19 +1,12 @@
 #pragma once
-// Nicht-blockierende TCP-Verbindung mit zeilenbasiertem Protokoll.
-//
-// Protokoll (eine Nachricht pro Zeile, UTF-8):
-//   HELLO <version> <name>                      Client -> Host
-//   WELCOME <version> <hostfarbe w|b> <basis_ms> <inkrement_ms> <name>
-//   MOVE <uci> <restzeit_ms>                    Zug inkl. Uhrstand des Ziehenden
-//   RESIGN | DRAW_OFFER | DRAW_ACCEPT | DRAW_DECLINE
-//   TIMEOUT <w|b> | REMATCH | CHAT <text> | PING | BYE
+// Nicht-blockierende TCP-Verbindung, zeilenbasiert (eine Nachricht pro Zeile, UTF-8).
+// Reiner Transport: Was in den Zeilen steht, legt jedes Spiel selbst fest
+// (Schach: games/chess/protocol.hpp).
 #include <deque>
 #include <string>
 #include <vector>
 
 namespace net {
-
-constexpr int PROTOCOL_VERSION = 1;
 
 class Connection {
 public:

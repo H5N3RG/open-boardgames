@@ -1,0 +1,11 @@
+#!/usr/bin/env xdg-open
+[Desktop Entry]
+Type=Application
+Name=Open Boardgames
+GenericName=Board Games
+Comment=Brettspielsammlung: Schach in 3D, gegen den Computer oder im Netzwerk
+Exec=openboardgames
+Icon=openboardgames
+Terminal=false
+Categories=Game;BoardGame;
+Keywords=Brettspiel;Boardgame;Schach;Chess;3D;
