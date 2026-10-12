@@ -6,7 +6,6 @@
 #include "raymath.h"
 #include "rlgl.h"
 #include "settings.hpp"
-#include "shell/gui.hpp"
 #include "shell/platform.hpp"
 
 namespace mill {
@@ -181,21 +180,6 @@ void BoardView::draw(const State& st, const Marks& mk, const MillSettings& s) {
         DrawModel(stone_, p, 1, c);
     }
     EndMode3D();
-
-    // Koordinaten am Brettrand (auf der dem Betrachter zugewandten Seite)
-    if (s.showCoords) {
-        float side = std::cos(camera.yaw) >= 0 ? 1.0f : -1.0f;
-        Color c = th.inlay;
-        c.a = 220;
-        for (int i = 0; i < 7; i++) {
-            Vector2 a = GetWorldToScreen({i - 3.0f, 0.01f, side * 3.5f}, camera.cam);
-            Vector2 b = GetWorldToScreen({-side * 3.5f, 0.01f, 3.0f - i}, camera.cam);
-            std::string f(1, char('a' + i)), r(1, char('1' + i));
-            Vector2 fm = gui::measure(f, 15), rm = gui::measure(r, 15);
-            gui::text(f, a.x - fm.x / 2, a.y - fm.y / 2, 15, c, false);
-            gui::text(r, b.x - rm.x / 2, b.y - rm.y / 2, 15, c, false);
-        }
-    }
 }
 
 int BoardView::pick(Vector2 mouse, const State& st) const {

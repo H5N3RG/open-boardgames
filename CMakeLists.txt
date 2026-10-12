@@ -59,13 +59,20 @@ set(CHECKERS_SOURCES
   src/games/checkers/view.cpp
   src/games/checkers/settings.cpp)
 
+set(KLONDIKE_SOURCES
+  src/games/klondike/module.cpp
+  src/games/klondike/klondike.cpp
+  src/games/klondike/view.cpp
+  src/games/klondike/settings.cpp)
+
 add_executable(openboardgames
   src/main.cpp
   src/games/games.cpp
   ${SHELL_SOURCES}
   ${CHESS_SOURCES}
   ${MILL_SOURCES}
-  ${CHECKERS_SOURCES})
+  ${CHECKERS_SOURCES}
+  ${KLONDIKE_SOURCES})
 target_include_directories(openboardgames PRIVATE src)
 target_compile_definitions(openboardgames PRIVATE OBG_VERSION="${PROJECT_VERSION}")
 target_link_libraries(openboardgames PRIVATE raylib Threads::Threads)
@@ -85,7 +92,9 @@ add_executable(mill_test tests/mill_test.cpp src/games/mill/mill.cpp src/games/m
 target_link_libraries(mill_test PRIVATE Threads::Threads)
 add_executable(checkers_test tests/checkers_test.cpp src/games/checkers/checkers.cpp src/games/checkers/ai.cpp)
 target_link_libraries(checkers_test PRIVATE Threads::Threads)
+add_executable(klondike_test tests/klondike_test.cpp src/games/klondike/klondike.cpp)
 add_test(NAME perft COMMAND perft_test)
 add_test(NAME ai COMMAND ai_test)
 add_test(NAME mill COMMAND mill_test)
 add_test(NAME checkers COMMAND checkers_test)
+add_test(NAME klondike COMMAND klondike_test)

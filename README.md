@@ -1,6 +1,6 @@
 # Open Boardgames
 
-Native, quelloffene Brettspielsammlung in C++20 mit [raylib](https://www.raylib.com/): eine Anwendung, eine Oberfläche, mehrere Spiele. Die Spiele teilen sich das Dach, nicht die Engine – Ziele und Leitlinien stehen in [`ROADMAP.md`](ROADMAP.md). Enthalten sind **Schach**, **Mühle** und **Dame**, alle in 3D; die Oberfläche ist im halbtransparenten Popup-Stil von Neverball gehalten, die Assets entstehen per Skript in Blender.
+Native, quelloffene Brettspielsammlung in C++20 mit [raylib](https://www.raylib.com/): eine Anwendung, eine Oberfläche, mehrere Spiele. Die Spiele teilen sich das Dach, nicht die Engine – Ziele und Leitlinien stehen in [`ROADMAP.md`](ROADMAP.md). Enthalten sind **Schach**, **Mühle** und **Dame** in 3D sowie das Kartenspiel **Klondike**; die Oberfläche ist im halbtransparenten Popup-Stil von Neverball gehalten, die Assets entstehen per Skript in Blender.
 
 ## Schach
 
@@ -28,13 +28,21 @@ Native, quelloffene Brettspielsammlung in C++20 mit [raylib](https://www.raylib.
 - **Darstellung:** einzelne gefaste Feldplättchen, geriffelte Steine, Damen als Doppelstein mit Krone, Ablagen für geschlagene Steine, 3 Brett-Designs
 - **Bedienung:** Stein wählen, dann Zielfeld (oder ziehen); bei verzweigten Schlagfolgen die Landefelder nacheinander anklicken. Steine mit Schlagzwang sind markiert
 
+## Klondike
+
+- **Spiel:** klassisches Solitär mit 52 Karten, wahlweise eine oder drei Karten vom Talon; der Talon darf beliebig oft durchgespielt werden
+- **Bedienung:** Karten und offene Folgen ziehen und ablegen, oder anklicken – sie gehen zum passenden Stapel. Rechtsklick legt direkt auf den Zielstapel, ein Klick auf den Talon (oder die Leertaste) zieht
+- **Komfort:** Zurücknehmen ohne Grenze, dasselbe Blatt neu beginnen, automatisches Fertigspielen sobald alle Karten offen sind
+- **Wertung:** Punkte wie beim bekannten Vorbild (+10 Zielstapel, +5 Ablage auf Spielstapel und Aufdecken, −15 vom Zielstapel zurück, −100 pro Talon-Durchlauf beim Einzelziehen), dazu Züge und Zeit
+- **Darstellung:** Kartentisch mit 4 Bespannungen und 5 Rückseitenfarben; Bube, Dame und König zeigen Springer, Dame und König aus dem Schach
+
 ## Bauen
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j4
 ./build/openboardgames
-ctest --test-dir build          # Schach: Perft + KI; Mühle: Regeln + KI; Dame: Perft, Regeln + KI
+ctest --test-dir build          # Schach: Perft + KI; Mühle: Regeln + KI; Dame: Perft, Regeln + KI; Klondike: Regeln
 ```
 
 raylib 5.5 wird beim Konfigurieren automatisch heruntergeladen und statisch gelinkt.
@@ -61,6 +69,7 @@ Alle Modelle entstehen per Skript in Blender, pro Spiel eines:
 blender --background --factory-startup --python blender/make_chess_assets.py -- .   # Figuren (Staunton-Stil), Brettrahmen, Icon
 blender --background --factory-startup --python blender/make_mill_assets.py -- .    # Stein, Brett mit Fräsungen, Einlage, Rahmen mit Ablage
 blender --background --factory-startup --python blender/make_checkers_assets.py -- . # Stein, Dame, Feldplättchen, Rahmen mit Ablagen
+blender --background --factory-startup --python blender/make_klondike_assets.py -- . # Kartenatlas (ein Renderdurchgang, ca. 40 s), Tisch
 ```
 
 Der Font ist DejaVu Sans Bold (siehe `assets/fonts/DejaVu-LICENSE.txt`).
@@ -114,10 +123,14 @@ src/games/checkers/       Dame, in sich abgeschlossen
   view.*                  3D-Brett, Steine, Ablagen, Markierungen, Animationen
   module.*                Bildschirme, Spielablauf, HUD, Netzwerkpartie
   protocol.hpp            Netzwerkprotokoll
+src/games/klondike/       Klondike, in sich abgeschlossen
+  klondike.*              Karten, Stapel, Zugregeln, Wertung, Zurücknehmen
+  view.*                  Kartentisch, Karten aus dem Atlas, Schatten, Bewegung
+  module.*                Bildschirme, Spielablauf, Ziehen und Ablegen, HUD
 assets/fonts, icon.png    Anwendung
-assets/games/<id>/        Modelle des jeweiligen Spiels
+assets/games/<id>/        Modelle und Texturen des jeweiligen Spiels
 ```
 
 Ein neues Spiel ist ein Asset-Skript unter `blender/`, ein Verzeichnis unter `src/games/<id>/` mit einer `GameModule`-Klasse, einem Eintrag in `src/games/games.cpp` und seinen Quellen in `CMakeLists.txt`. Wie es intern aufgebaut ist, entscheidet das Spiel.
 
-Entwicklerhilfe: `openboardgames [--game <chess|mill|checkers>] [--scene <name>] --shot bild.png [--frames N]` rendert eine Szene im versteckten Fenster und speichert einen Screenshot (Szenen: Schach `newgame game pause mate promo closeup black network host join help`, Mühle `newgame game pause mill moving closeup network host join help`, Dame `newgame game pause kings closeup network host join help`, überall `settings`). `--game <id>` allein startet direkt im Spiel.
+Entwicklerhilfe: `openboardgames [--game <chess|mill|checkers|klondike>] [--scene <name>] --shot bild.png [--frames N]` rendert eine Szene im versteckten Fenster und speichert einen Screenshot (Szenen: Schach `newgame game pause mate promo closeup black network host join help`, Mühle `newgame game pause mill moving closeup network host join help`, Dame `newgame game pause kings closeup network host join help`, Klondike `newgame deal game draw3 drag pause won help`, überall `settings`). `--game <id>` allein startet direkt im Spiel.

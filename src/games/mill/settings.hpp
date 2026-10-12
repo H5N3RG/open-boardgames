@@ -9,7 +9,6 @@ struct MillSettings {
     int theme = 0;
     bool shadows = true;
     bool showLegal = true;
-    bool showCoords = true;
     bool showMoveList = true;
     int animSpeed = 1;    // 0 langsam, 1 normal, 2 schnell, 3 aus
     // Vorgaben fuer neue Partien

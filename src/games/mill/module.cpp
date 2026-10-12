@@ -30,7 +30,7 @@ enum {
     B_PLAY = 1, B_NETWORK, B_SETTINGS, B_HELP, B_LEAVE, B_START, B_BACK,
     B_RESUME, B_UNDO, B_DRAW, B_RESIGN, B_FLIP, B_MAINMENU, B_REMATCH, B_VIEW, B_ACCEPT, B_DECLINE,
     C_MODE, C_COLOR, C_LEVEL, C_THEME, C_ANIM,
-    T_FLYING, T_SHADOW, T_LEGAL, T_COORDS, T_MOVELIST,
+    T_FLYING, T_SHADOW, T_LEGAL, T_MOVELIST,
 };
 
 const float ANIM_DURATION[4] = {0.7f, 0.42f, 0.24f, 0.0f};
@@ -437,7 +437,6 @@ void MillModule::buildSettingsTab(int, gui::Menu& m) {
     m.choice(C_THEME, "Brett", themes, &cfg.theme)
         .toggle(T_SHADOW, "Schatten", &cfg.shadows)
         .toggle(T_LEGAL, "Mögliche Züge zeigen", &cfg.showLegal)
-        .toggle(T_COORDS, "Koordinaten", &cfg.showCoords)
         .toggle(T_MOVELIST, "Zugliste", &cfg.showMoveList)
         .choice(C_ANIM, "Animationen", {"Langsam", "Normal", "Schnell", "Aus"}, &cfg.animSpeed);
 }

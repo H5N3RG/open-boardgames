@@ -9,7 +9,6 @@ struct CheckersSettings {
     int theme = 0;
     bool shadows = true;
     bool showLegal = true;
-    bool showCoords = true;
     bool showMoveList = true;
     bool autoRotate = true;  // Brett im lokalen Spiel zum Spieler am Zug drehen
     int animSpeed = 1;       // 0 langsam, 1 normal, 2 schnell, 3 aus

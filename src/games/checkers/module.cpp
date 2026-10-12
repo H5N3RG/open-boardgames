@@ -30,7 +30,7 @@ enum {
     B_PLAY = 1, B_NETWORK, B_SETTINGS, B_HELP, B_LEAVE, B_START, B_BACK,
     B_RESUME, B_UNDO, B_DRAW, B_RESIGN, B_FLIP, B_MAINMENU, B_REMATCH, B_VIEW, B_ACCEPT, B_DECLINE,
     C_MODE, C_COLOR, C_LEVEL, C_THEME, C_ANIM,
-    T_SHADOW, T_ROTATE, T_LEGAL, T_COORDS, T_MOVELIST,
+    T_SHADOW, T_ROTATE, T_LEGAL, T_MOVELIST,
 };
 
 const float ANIM_DURATION[4] = {0.6f, 0.36f, 0.2f, 0.0f};
@@ -508,7 +508,6 @@ void CheckersModule::buildSettingsTab(int, gui::Menu& m) {
         .toggle(T_SHADOW, "Schatten", &cfg.shadows)
         .toggle(T_ROTATE, "Brett zum Spieler drehen", &cfg.autoRotate)
         .toggle(T_LEGAL, "Mögliche Züge zeigen", &cfg.showLegal)
-        .toggle(T_COORDS, "Koordinaten", &cfg.showCoords)
         .toggle(T_MOVELIST, "Zugliste", &cfg.showMoveList)
         .choice(C_ANIM, "Animationen", {"Langsam", "Normal", "Schnell", "Aus"}, &cfg.animSpeed);
 }

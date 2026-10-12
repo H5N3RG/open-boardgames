@@ -11,7 +11,6 @@ void CheckersSettings::load(const std::string& configDir) {
     ini.get("theme", theme);
     ini.get("shadows", shadows);
     ini.get("show_legal", showLegal);
-    ini.get("show_coords", showCoords);
     ini.get("show_move_list", showMoveList);
     ini.get("auto_rotate", autoRotate);
     ini.get("anim_speed", animSpeed);
@@ -28,7 +27,6 @@ void CheckersSettings::save(const std::string& configDir) const {
     ini.set("theme", theme);
     ini.set("shadows", shadows);
     ini.set("show_legal", showLegal);
-    ini.set("show_coords", showCoords);
     ini.set("show_move_list", showMoveList);
     ini.set("auto_rotate", autoRotate);
     ini.set("anim_speed", animSpeed);
