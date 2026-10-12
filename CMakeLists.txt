@@ -52,12 +52,20 @@ set(MILL_SOURCES
   src/games/mill/view.cpp
   src/games/mill/settings.cpp)
 
+set(CHECKERS_SOURCES
+  src/games/checkers/module.cpp
+  src/games/checkers/checkers.cpp
+  src/games/checkers/ai.cpp
+  src/games/checkers/view.cpp
+  src/games/checkers/settings.cpp)
+
 add_executable(openboardgames
   src/main.cpp
   src/games/games.cpp
   ${SHELL_SOURCES}
   ${CHESS_SOURCES}
-  ${MILL_SOURCES})
+  ${MILL_SOURCES}
+  ${CHECKERS_SOURCES})
 target_include_directories(openboardgames PRIVATE src)
 target_compile_definitions(openboardgames PRIVATE OBG_VERSION="${PROJECT_VERSION}")
 target_link_libraries(openboardgames PRIVATE raylib Threads::Threads)
@@ -75,6 +83,9 @@ add_executable(ai_test tests/ai_test.cpp src/games/chess/ai.cpp src/games/chess/
 target_link_libraries(ai_test PRIVATE Threads::Threads)
 add_executable(mill_test tests/mill_test.cpp src/games/mill/mill.cpp src/games/mill/ai.cpp)
 target_link_libraries(mill_test PRIVATE Threads::Threads)
+add_executable(checkers_test tests/checkers_test.cpp src/games/checkers/checkers.cpp src/games/checkers/ai.cpp)
+target_link_libraries(checkers_test PRIVATE Threads::Threads)
 add_test(NAME perft COMMAND perft_test)
 add_test(NAME ai COMMAND ai_test)
 add_test(NAME mill COMMAND mill_test)
+add_test(NAME checkers COMMAND checkers_test)
