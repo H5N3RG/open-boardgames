@@ -10,13 +10,15 @@
 
     <application
         android:label="3D Schach"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
         android:allowBackup="true"
         android:supportsRtl="true">
         <activity
-            android:name="android.app.NativeActivity"
+            android:name=".ChessActivity"
             android:exported="true"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="fullSensor"
             android:launchMode="singleTask"
             android:configChanges="orientation|keyboard|keyboardHidden|screenSize|screenLayout|density">
             <meta-data

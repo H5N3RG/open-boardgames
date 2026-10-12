@@ -1,0 +1,7 @@
+# Lokales, nie zu committen: Build-Ausgaben, Gradle-Caches, SDK-Pfade.
+build/
+app/build/
+app/.cxx/
+.gradle/
+local.properties
+screenshots/

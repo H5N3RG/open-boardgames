@@ -8,7 +8,10 @@ android {
 
     defaultConfig {
         applicationId 'de.chess3d'
-        minSdk 28
+        // API 26 (Android 8.0 Oreo): aeltestes unterstuetztes Release.
+        // std::filesystem braucht API 26+, ASensorManager_getInstanceForPackage
+        // ebenso (mit Fallback), adaptives Icon gibt es seit 8.0.
+        minSdk 26
         targetSdk 36
         versionCode 1
         versionName '1.0.0'
@@ -19,7 +22,6 @@ android {
                 // PLATFORM=Android MUSS explizit sein: raylib erkennt die
                 // NDK-Toolchain nicht von selbst (sonst Desktop-Build!).
                 arguments '-DPLATFORM=Android',
-                          '-DCHESS3D_ANDROID_LIB=ON',
                           '-DANDROID_STL=c++_shared',
                           '-DBUILD_SHARED_LIBS=OFF'
                 // arm64: echte Geraete + Waydroid (meldet arm64-v8a).
@@ -49,9 +51,9 @@ android {
 
     sourceSets {
         main {
-            // Repo-Assets (Modelle, Font, Icon) ohne Duplikate einpacken.
+            // NUR android/assets (eigenstaendig, kein Griff in die Repo-Wurzel).
             // Pfad relativ zum Modulverzeichnis android/app.
-            assets.srcDirs += ['../../assets']
+            assets.srcDirs = ['../assets']
         }
     }
 
