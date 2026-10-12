@@ -1,142 +1,622 @@
-# Roadmap: Open-Boardgame-Collection
+# Open Boardgames — Roadmap
 
-Zielbild: Eine App, ein UX-Stil, zwei Plattformen (Linux-Desktop zuerst,
-Windows wenn möglich, Android je Spiel nachgelagert). Spiele: **Schach**
-(gesetzt), **Mühle**, **Dame**, später **Solitaire** in mehreren Kategorien
-(Klondike → Spider → Freecell). Aktueller Stand: ~4000 LOC stark
-schachgekoppeltes C++20/raylib-Projekt (`src/`), Android als eigenständige
-Kopie unter `android/` (s. `android/TASK.md`).
+## Vision
 
-Grundsatz: **Desktop führt, Android folgt pro Spiel erst, wenn es auf dem
-Desktop läuft.** Kein Spiel wird mobil begonnen.
+Open Boardgames is a native, open-source collection of board games distributed as **one application**.
 
-## Phase 0 – Umbenennung (zuerst!)
+The user should experience the project as a coherent game collection:
 
-Je später, desto teurer (Pfade, IDs, Doku, Stores). Einmalig durchziehen:
+- one application
+- one visual identity
+- one navigation system
+- one settings system
+- one input model
+- one HUD language
+- one audio/theme system
+- multiple games
 
-- [ ] Neuer Name fest: Anzeige **„Open Boardgame Collection"**, Binary `obc`,
-      Vorschlag App-ID `org.openboardcollection` (Entscheidung nötig —
-      Play-Store-ID-Wechsel = neue App ohne Update-Pfad, daher vor dem
-      ersten Release setzen).
-- [ ] Umbenennen: Binary/Targets, `packaging/chess3d.desktop`, AppImage-Name,
-      `~/.config/chess3d` → `~/.config/obc` (mit Migrationspfad: alt lesen,
-      neu schreiben), Android-`applicationId`/Manifest/Java-Paket/Assets,
-      Protokoll-Strings prüfen (`net.hpp`-Kommentare, keine Wire-Änderung nötig).
-- [ ] `README.md`, `android/README.md` (falls vorhanden), Doku anpassen.
+Internally, however, **each game remains an independent implementation**.
 
-## Phase 1 – Engine-Abstraktion (teuerster Schritt, Piloten: Schach)
+Chess does not need to work like Mill.
+Mill does not need to work like Checkers.
+Different games may use completely different:
 
-Architekturentscheidung (fest): **Core/Plugin-System.** Ein Kern
-(„Dachverband") mit App-Shell (Spiel-Hub, Navigation), UX-Basisklassen
-(Menü/Drawer/HUD-Theme, erweiter- und überschreibbar pro Spiel) und
-Diensten (`ai_job.*`, `clock.*`, Settings, Netz-Transport, Audio,
-Render-Helfer). Jedes Spiel ist ein Plugin: eigene Logik (Regeln,
-Notation, KI-Bewertung), eigene Assets, eigene Screens — auf denselben
-UX-Klassen. Registrierung über eine Spiel-Registry (ein Binary mit allen
-Spielen, keine Einzel-Apps).
+- rules engines
+- board representations
+- AI implementations
+- rendering approaches
+- state machines
+- networking logic
+- persistence formats
+- algorithms
+- internal architectures
 
-Heute ist alles schachspezifisch (`chess::Move`/UCI/SAN, `ai.*` auf
-`chess::`-Typen, `main.cpp`-Ablauf, `net.*`-Uhren). Ziel: Spiele als Module
-hinter schmalen Schnittstellen, ohne Schach zu zerbrechen. Konsequenz für
-Android: Das heutige Vollkopie-Modell skaliert nicht auf 4 Spiele (8
-Codebasen) — die Spiellogik wird **geteilt referenziert** (eine Quelle,
-versioniert; Ausnahme vom Unabhängigkeits-Gebot in `android/TASK.md`),
-nur Plattform-Glue (Java, Manifest, JNI-Brücken, HUD-Anpassungen) bleibt
-android-seitig:
+The common architecture exists primarily to integrate games into the application shell and provide a consistent user experience.
 
-- [ ] `src/games/common.*`: Spieler/Farbe, `Result`/`Reason`, Bedenkzeit,
-      Partie-Status, Zug-als-String (pro Spiel eigenes Format).
-- [ ] `src/games/chess.*`: bestehenden Code 1:1 aus `chess.*` übernehmen,
-      `ai.*` → `src/games/chess_ai.*` (Alpha-Beta/PVS/TT bleibt schachspezifisch).
-- [ ] Gemeinsame Dienste auslagern: `ai_job.*` (Thread-Hülle statt
-      `ai::Job`), `clock.*` (Uhren mit Inkrement), Notation/Export-Interface
-      (`pgn()` → pro Spiel: PGN / PDN bei Dame).
-- [ ] `main.cpp` entflechten: Spielauswahl-Hub + pro Spiel Ablaufmodul
-      (`game_chess.cpp` …), HUD/Rahmen wiederverwenden.
-- [ ] Netzwerk v2: Spiel-Aushandlung im Handshake (`HELLO`/`WELCOME` +
-      Spiel-ID + Notation), `PROTOCOL_VERSION` erhöhen, Kompat-Matrix
-      (Spiel × Desktop↔Android) als Release-Gate definieren.
-- [ ] Tests pro Spielengin: Zählvektoren (Perft-Analogon), Parser-Tests,
-      Protokoll-Loopback Desktop↔Desktop.
-- [ ] Abnahme: Schach läuft exakt wie heute (Regression: Perft + KI-Test grün).
+> **The games share a roof, not an engine.**
 
-## Phase 2 – Mühle (erstes neues Spiel, kleinster Umfang)
+---
 
-- [ ] Regeln `src/games/muehle.*`: Setz-/Zug-/Sprungphase, Mühlen-Schließung,
-      Stein-Entfernung, Schlagzwang-Alternativen als Option (deutsche
-      Standardregeln zuerst, Varianten als Toggle).
-- [ ] Notation: eigenes kompaktes Format (z. B. `a1-d1`, `x f6` für Nehmen),
-      Spielstand-Export (Text).
-- [ ] KI: Alpha-Beta auf Mühle-Position wiederverwenden (Bewertung: Material +
-      Mobilität + Mühlen), 3 Stufen, Hintergrund-Thread via `ai_job.*`.
-- [ ] 3D: Brett + Steine via `blender/`-Pipeline (Analogon zu Figuren-GLBs),
-      Stein-Animation (Setzen/Springen), Kamera wie Schach.
-- [ ] GUI/Netz: Menüs, HUD, Chat/Remis/Aufgabe/Revanche, Uhren — alles aus
-      Phase 1 wiederverwenden; Protokoll-Spiel-ID `muehle`.
-- [ ] Abnahme: Testpartien lokal/KI/Netz, Desktop Linux.
+# 1. Architecture
 
-## Phase 3 – Dame (Variante vorab festlegen!)
+The application consists of two conceptual layers.
 
-- [ ] Entscheidung: **deutsche Dame (8×8) zuerst**; Internationale (10×10)
-      optional später (andere Brettgröße, andere Schlagregeln).
-- [ ] Regeln `src/games/dame.*`: Schlagzwang, Mehrfachsprünge,
-      Damen-Umwandlung, Patt-/Remisregeln der Variante.
-- [ ] Notation: PDN-Export (Standard!), Zugformat für Netz.
-- [ ] KI: Suche mit Schlagzwang-Erweiterung (Quiescence über Sprünge),
-      3 Stufen.
-- [ ] 3D: Brett + Steine/Damen (Stapel-Darstellung), Sprung-Animationen.
-- [ ] Abnahme wie Phase 2, Protokoll-Spiel-ID `dame`.
+```text
+┌─────────────────────────────────────────────────────┐
+│                 OPEN BOARDGAMES                     │
+│                                                     │
+│  Application Shell                                  │
+│  ├── Main menu / game selection                     │
+│  ├── Navigation                                      │
+│  ├── Global settings                                 │
+│  ├── Theme / visual identity                         │
+│  ├── Audio                                            │
+│  ├── Input abstraction                                │
+│  ├── Window / platform integration                    │
+│  ├── Common HUD components                            │
+│  └── Game lifecycle                                  │
+│                                                     │
+│                    Game Modules                      │
+│                                                     │
+│   ┌───────────┐   ┌───────────┐   ┌───────────┐     │
+│   │   Chess   │   │   Mill    │   │ Checkers  │ ... │
+│   │           │   │           │   │           │     │
+│   │ own core  │   │ own core  │   │ own core  │     │
+│   │ own rules │   │ own rules │   │ own rules │     │
+│   │ own AI    │   │ own AI    │   │ own AI    │     │
+│   └───────────┘   └───────────┘   └───────────┘     │
+└─────────────────────────────────────────────────────┘
+```
 
-## Phase 4 – Solitaire (Kategorien, solo — kein Netz, keine KI)
+## 1.1 Application Shell
 
-- [ ] Reihenfolge: **Klondike → Spider → Freecell**, je Kategorie eigene
-      Regeldatei, gemeinsame Karten-Engine (`stock/waste/foundation/tableau`,
-      Misch-/Austeil-Logik, Undo/Redo, Statistik: Siege/Züge/Zeit).
-- [ ] Interaktion: Karten ziehen per Drag & Drop (neues Eingabemuster —
-      berührt `render.*`/Picking stärker als alle Brettspiele), Doppelklick =
-      auto-foundation, Hinweis-Button.
-- [ ] 3D/2D: Kartenblatt-Assets (Ränge/Farben als Texturen, generiert statt
-      modelliert), Stapelfächer-Darstellung.
-- [ ] Abnahme: je Kategorie gewinnbare Test-Deals, Undo-Kette, Desktop Linux.
+The shell owns functionality that should feel consistent across the collection.
 
-## Phase 5 – Desktop-Plattformen (Linux fest, Windows als 3. Strang)
+Potential responsibilities:
 
-Drei Build-Stränge aus einer Quelle (Linux, Windows, Android); die
-Spiellogik existiert nur einmal (s. Phase 1), Plattform-Code bleibt dünn.
-Synchronität wird organisiert durch:
+- application startup/shutdown
+- game selection
+- game lifecycle
+- common navigation
+- global settings
+- input routing
+- window management
+- fullscreen handling
+- theme handling
+- audio management
+- common dialogs
+- common HUD widgets
+- localization
+- save/profile infrastructure where appropriate
+- platform integration
 
-- [ ] CI-Matrix (fehlt heute!): bei jedem Push Linux-Build + Tests,
-      Windows-Build, Android-APK — sonst divergieren drei Plattformen
-      unbemerkt. CI zuerst, dann Windows.
-- [ ] Kompatibilitäts-Gates: Protokoll-Loopback + Engine-Konformitätstests
-      pro Spiel als Pflicht vor Release (Spiel × Desktop↔Android-Matrix).
-- [ ] Linux: AppImage-Pipeline auf `obc` umstellen, Smoke-Test pro Spiel.
-- [ ] Windows (wenn möglich): CMake-Preset (MSVC/MinGW), ZIP-Artefakt,
-      optional Installer; Pfad-Sonderfälle (`%APPDATA%` statt `~/.config`),
-      Test auf nativem Windows (kein Wine als Gate).
+The shell must **not** contain game-specific rules.
 
-## Phase 6 – Android-Ports (je Spiel, nach Desktop-Abnahme)
+---
 
-Pro Spiel dieselbe Checkliste (Muster aus dem Schach-Port wiederverwenden):
-`android/src`-Modul kopieren, `runMobile`-Drawer, `syskb`-Tastatur (nur wo
-Texteingabe), `GameService`+Worker nur für Netz-Spiele (Solitaire: kein
-Service), HUD-Portrait, Back-als-ESC, Protokoll-Konformitätstest gegen Desktop.
+## 1.2 Game Modules
 
-## Bedenken (ehrlich)
+Every game is an independent module.
 
-1. **Abstraktion ist der Engpass.** UCI/SAN/Rochade-Sonderwege sitzen tief in
-   AI, Netz und GUI. Wer Phase 1 kleinredet, zahlt in Phase 2–4 dreifach.
-   Mühle ist bewusst der Pilot: klein genug, um die Schnittstellen zu testen.
-2. **UX-Widerspruch klären.** `android/TASK.md` schreibt heute bewusste
-   Divergenz vor (Drawer mobil vs. Popup Desktop). „Derselbe UX-Stil"
-   erfordert einen neuen Beschluss: Vorschlag Drawer+TopBar als gemeinsames
-   Navigationsmuster, Popups nur für Dialoge — sonst wird alles doppelt gebaut.
-3. **Netzwerk-Matrix wächst quadratisch** (Spiele × Plattformen). Protokoll v2
-   mit Spiel-Aushandlung früh einfrieren, Loopback-Tests pro Spiel als Pflicht.
-4. **Solitaire ist kein Brettspiel.** Karten-Drag, Stapel-Layout und Statistik
-   sind eigene Arbeitspakete — nicht „noch schnell dazu".
-5. **Kein CI, kein Windows-Know-how im Build.** Phase 5 braucht beides, sonst
-   verrotten die Plattformen. CI zuerst, dann Windows.
-6. **Scope.** Vier Spiele × drei Plattformen ist für ein Nebenprojekt nur
-   phasenscharf machbar: kein Spiel auf zwei Plattformen gleichzeitig, kein
-   neues Spiel vor Abnahme des vorherigen.
+A game module may contain whatever architecture makes sense for that game.
+
+Example:
+
+```text
+games/
+├── chess/
+│   ├── core/
+│   ├── ai/
+│   ├── notation/
+│   ├── networking/
+│   ├── rendering/
+│   └── frontend/
+│
+├── mill/
+│   ├── core/
+│   ├── ai/
+│   ├── rendering/
+│   └── frontend/
+│
+└── checkers/
+    ├── core/
+    ├── ai/
+    ├── rendering/
+    └── frontend/
+```
+
+These structures are illustrative, not mandatory.
+
+A game may organize itself differently if that produces a cleaner implementation.
+
+### Important rule
+
+**Do not create artificial abstractions merely to make all games structurally identical.**
+
+Abstraction should be introduced only when there is a real shared requirement.
+
+---
+
+# 2. User Experience Goal
+
+The collection should feel like a single polished application rather than several unrelated games bundled together.
+
+For example:
+
+```text
+Open Boardgames
+│
+├── Chess
+├── Mill
+├── Checkers
+└── ...
+```
+
+Entering any game should preserve the application's visual language:
+
+- menus behave consistently
+- navigation behaves consistently
+- settings behave consistently
+- HUD components share a visual vocabulary
+- typography follows the same design system
+- audio feedback follows the same conventions
+- controller/mouse/touch interaction follows the same principles
+
+However, the **game-specific UI remains free to adapt to the game**.
+
+For example:
+
+Chess may require:
+
+- clocks
+- move list
+- captured pieces
+- promotion UI
+- notation
+- engine controls
+
+Mill may require:
+
+- phase indicator
+- remaining pieces
+- mill indicators
+- placement/movement controls
+
+The shell provides the language.
+
+The game decides what it needs to say.
+
+---
+
+# 3. Phase 1 — Stabilize Chess
+
+Chess is the first production game and the reference implementation.
+
+Before introducing major architectural changes:
+
+- preserve existing chess functionality
+- preserve existing AI functionality
+- preserve networking functionality
+- preserve PGN functionality
+- preserve existing game rules
+- preserve Android functionality
+- document important existing interfaces
+- identify which code is genuinely chess-specific
+
+The goal is **not** to rewrite Chess.
+
+The goal is to make Chess capable of living inside the future application shell.
+
+### Deliverable
+
+Chess can run as the first game module of Open Boardgames without losing existing functionality.
+
+---
+
+# 4. Phase 2 — Create the Application Shell
+
+Extract the genuinely application-wide functionality from the current Chess application.
+
+Introduce the collection-level concepts:
+
+```text
+Application
+GameRegistry
+GameSession
+GameModule
+Theme
+Input
+Audio
+Settings
+Navigation
+```
+
+These names are conceptual. Exact APIs should be chosen based on the existing codebase.
+
+The shell should be able to:
+
+1. start
+2. display the game collection
+3. select a game
+4. initialize the selected game
+5. run the game
+6. return to the collection
+7. switch to another game
+
+### Deliverable
+
+The application behaves as a game collection even if Chess is initially the only available game.
+
+---
+
+# 5. Phase 3 — Game Module Boundary
+
+Define the minimum contract between the shell and a game.
+
+The contract should answer only questions such as:
+
+- What is this game?
+- How is it started?
+- How is it stopped?
+- Which UI/frontend does it provide?
+- Which resources does it need?
+- How does it receive application-level input?
+- How does it interact with common services?
+
+Avoid imposing rules-engine requirements.
+
+A Chess core and a Mill core do **not** need to expose the same internal data model.
+
+### Deliverable
+
+Chess is cleanly separated into:
+
+```text
+Application Shell
+        │
+        ▼
+    Chess Module
+        │
+        ├── Chess Core
+        ├── Chess AI
+        ├── Chess UI
+        └── Chess-specific services
+```
+
+---
+
+# 6. Phase 4 — Shared UX Framework
+
+Build the reusable visual language of the collection.
+
+Potential components:
+
+- main menu
+- pause menu
+- settings
+- confirmation dialogs
+- buttons
+- panels
+- notifications
+- player indicators
+- timers
+- status displays
+- HUD containers
+- navigation
+- common overlays
+
+The framework should be **composable**, not restrictive.
+
+A game should be able to use common components while still creating custom UI where necessary.
+
+### Principle
+
+```text
+Shared UX ≠ Shared Game UI
+```
+
+The shell supplies reusable building blocks.
+
+Games decide how to compose them.
+
+---
+
+# 7. Phase 5 — Second Game: Mill
+
+Mühle is the first major architectural test.
+
+It should be implemented as an independent game module.
+
+Do not force Chess abstractions onto Mill.
+
+Mill should be allowed to develop its own:
+
+- board representation
+- rules
+- state machine
+- move representation
+- AI
+- game-specific UI
+- rendering logic
+
+Only integrate it with the collection shell where necessary.
+
+### Success criterion
+
+The user can launch Chess and Mill from the same application and experiences both as parts of the same product.
+
+Internally, their implementations may be radically different.
+
+---
+
+# 8. Phase 6 — Validate the Architecture
+
+After Chess and Mill work inside the same application, review the architecture.
+
+Ask:
+
+- Which abstractions are genuinely useful?
+- Which interfaces exist only because we expected them to?
+- Which shell functionality is actually shared?
+- Which game-specific functionality was incorrectly generalized?
+- Are game modules sufficiently independent?
+- Can one game evolve without breaking another?
+- Can a game have a completely different internal architecture?
+- Does adding a new game remain straightforward?
+
+**Only after this validation should additional abstractions be introduced.**
+
+---
+
+# 9. Phase 7 — Additional Games
+
+Potential future modules:
+
+- Checkers / Draughts
+- Solitaire variants
+- Reversi
+- Connect Four
+- Go
+- other suitable open board games
+
+Each new game should be treated as an independent implementation.
+
+The process should be:
+
+```text
+New Game
+   │
+   ├── implement its own rules
+   ├── implement its own state
+   ├── implement its own AI if applicable
+   ├── implement its own game UI
+   │
+   └── integrate with Application Shell
+```
+
+Do not redesign the entire framework for every game.
+
+---
+
+# 10. Rendering Strategy
+
+The collection should maintain a consistent visual language while allowing games to render their actual boards differently.
+
+The application may provide:
+
+- common rendering helpers
+- materials/themes
+- fonts
+- UI primitives
+- camera conventions where useful
+- asset management
+
+But games may implement their board rendering independently.
+
+For example:
+
+```text
+Chess
+ └── 3D board + pieces
+
+Mill
+ └── geometric board + stones
+
+Solitaire
+ └── card-focused presentation
+```
+
+The user should perceive these as different games inside the same product, not as unrelated applications.
+
+---
+
+# 11. Networking
+
+Networking should be divided into two categories.
+
+### Application-level networking
+
+Potentially shared:
+
+- connection management
+- discovery
+- lobby infrastructure
+- transport abstraction
+- common connection UI
+
+### Game-level networking
+
+Game-specific:
+
+- move synchronization
+- game state synchronization
+- validation
+- protocol semantics
+- turn handling
+
+The shell must not assume that every game synchronizes state in the same way.
+
+---
+
+# 12. Persistence
+
+Shared infrastructure may provide:
+
+- profile/settings storage
+- application preferences
+- recent games
+- common save locations
+
+Individual games remain responsible for their own game state and formats.
+
+For example:
+
+```text
+profile/
+├── settings
+├── preferences
+└── ...
+
+games/
+├── chess/
+│   └── saves / PGN
+│
+├── mill/
+│   └── saves
+│
+└── solitaire/
+    └── saves
+```
+
+---
+
+# 13. Android / Platform Support
+
+Platform-specific code should remain isolated from game-specific logic where practical.
+
+Target platforms may include:
+
+- Linux
+- Android
+- Windows
+- other platforms as feasible
+
+The application shell owns platform lifecycle integration.
+
+Game modules should not need to know whether they are running on Linux, Android, or another supported platform unless genuinely necessary.
+
+---
+
+# 14. Testing
+
+Testing should happen at two levels.
+
+### Game-level tests
+
+Each game independently tests:
+
+- rules
+- state transitions
+- legal moves
+- win/loss conditions
+- draws
+- AI where applicable
+- serialization
+
+### Application-level tests
+
+The shell tests:
+
+- game discovery
+- loading/unloading
+- navigation
+- settings
+- input routing
+- lifecycle
+- resource management
+
+A failure in one game's rules should not require testing every other game.
+
+---
+
+# 15. Current Priority
+
+The immediate priority is **not adding many games**.
+
+The immediate priority is proving the architecture with:
+
+```text
+Chess
+  +
+Application Shell
+  +
+Mill
+```
+
+The desired milestone is:
+
+> **Two fundamentally different games running inside one coherent application without forcing their internal implementations to become alike.**
+
+If that works, the architecture has proven itself.
+
+---
+
+# 16. Architectural Guardrails
+
+These rules should be treated as project-level constraints.
+
+### DO
+
+- keep game cores independent
+- share application UX
+- share visual language
+- share infrastructure where genuinely useful
+- allow different algorithms
+- allow different internal representations
+- allow game-specific UI
+- keep platform code isolated
+- prefer composition over forced inheritance
+- validate abstractions with real games
+
+### DO NOT
+
+- build a universal boardgame engine
+- force every game to use the same board representation
+- force every game to use the same move representation
+- force every game to use the same AI architecture
+- put game rules into the application shell
+- create abstractions solely because two games happen to have a superficially similar concept
+- rewrite working Chess functionality merely to satisfy an abstraction
+
+---
+
+# 17. Long-Term Vision
+
+The final application should feel conceptually similar to a **native open-source game collection**:
+
+```text
+                    OPEN BOARDGAMES
+                           │
+              ┌────────────┴────────────┐
+              │    Application Shell    │
+              │                         │
+              │ UX · Themes · Settings  │
+              │ Input · Audio · Menu    │
+              │ Platform · Lifecycle    │
+              └────────────┬────────────┘
+                           │
+        ┌──────────────────┼──────────────────┐
+        │                  │                  │
+     ┌──▼───┐           ┌──▼───┐           ┌──▼───┐
+     │Chess │           │ Mill │           │Dame  │
+     │      │           │      │           │      │
+     │ Core │           │ Core │           │ Core │
+     │ AI   │           │ AI   │           │ AI   │
+     │ UI   │           │ UI   │           │ UI   │
+     └──────┘           └──────┘           └──────┘
+
+       Completely independent internal implementations
+       unified by one application and one UX language.
+```
+
+The collection is therefore **one product, not one engine**.
