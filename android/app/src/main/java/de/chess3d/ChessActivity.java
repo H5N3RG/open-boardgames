@@ -1,7 +1,9 @@
 package de.chess3d;
 
 import android.app.NativeActivity;
+import android.content.Intent;
 import android.os.Bundle;
+import android.view.WindowManager;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -38,6 +40,9 @@ public class ChessActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Display während der Partie anlassen: kein Sleep -> keine
+        // Hintergrundpause mitten im Zug (Netzwerk-Uhr läuft weiter).
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         imeField = new EditText(this);
         imeField.setBackgroundColor(0x00000000);
         imeField.setCursorVisible(false);
@@ -104,6 +109,28 @@ public class ChessActivity extends NativeActivity {
             InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
             if (imm != null) imm.hideSoftInputFromWindow(imeField.getWindowToken(), 0);
             imeField.clearFocus();
+        });
+    }
+
+    /** Netzwerkpartie im Hintergrund am Leben halten (Foreground-Service). */
+    public void startGameService() {
+        runOnUiThread(() -> {
+            try {
+                startForegroundService(new Intent(this, GameService.class));
+            } catch (Exception e) {
+                // Start aus dem Hintergrund geblockt -> Engine-Karenz greift.
+            }
+        });
+    }
+
+    /** Hintergrund-Halten beenden. */
+    public void stopGameService() {
+        runOnUiThread(() -> {
+            try {
+                stopService(new Intent(this, GameService.class));
+            } catch (Exception e) {
+                // Nichts zu stoppen.
+            }
         });
     }
 

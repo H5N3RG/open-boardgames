@@ -50,6 +50,9 @@ void Connection::fail(const std::string& msg) {
 }
 
 bool Connection::host(int port) {
+#ifdef __ANDROID__
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+#endif
     close();
     error_.clear();
     // Dual-Stack-Socket: nimmt IPv6 und IPv4 an
@@ -87,6 +90,9 @@ bool Connection::host(int port) {
 }
 
 bool Connection::connect(const std::string& host, int port) {
+#ifdef __ANDROID__
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+#endif
     close();
     error_.clear();
     addrinfo hints{}, *res = nullptr;
@@ -122,6 +128,9 @@ bool Connection::connect(const std::string& host, int port) {
 }
 
 void Connection::poll() {
+#ifdef __ANDROID__
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+#endif
     if (state_ == State::Listening) {
         sockaddr_storage ss{};
         socklen_t len = sizeof ss;
@@ -194,6 +203,9 @@ void Connection::flush() {
 }
 
 void Connection::send(const std::string& line) {
+#ifdef __ANDROID__
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+#endif
     if (state_ != State::Connected) return;
     outbuf_ += line;
     outbuf_ += '\n';
@@ -201,6 +213,9 @@ void Connection::send(const std::string& line) {
 }
 
 bool Connection::nextLine(std::string& out) {
+#ifdef __ANDROID__
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+#endif
     if (lines_.empty()) return false;
     out = std::move(lines_.front());
     lines_.pop_front();
@@ -208,6 +223,9 @@ bool Connection::nextLine(std::string& out) {
 }
 
 void Connection::close() {
+#ifdef __ANDROID__
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+#endif
     if (state_ == State::Connected) {
         outbuf_ += "BYE\n";
         flush();
@@ -221,7 +239,12 @@ void Connection::close() {
     state_ = State::Idle;
 }
 
-double Connection::secondsSinceReceive() const { return now() - lastRecv_; }
+double Connection::secondsSinceReceive() const {
+#ifdef __ANDROID__
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+#endif
+    return now() - lastRecv_;
+}
 
 std::vector<std::string> Connection::localAddresses() {
     std::vector<std::string> out;

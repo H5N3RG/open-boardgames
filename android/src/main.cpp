@@ -4,6 +4,7 @@
 #include <cmath>
 #include <csignal>
 #include <ctime>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -20,6 +21,7 @@
 #include "rlgl.h"
 #include "settings.hpp"
 #ifdef __ANDROID__
+#include "bgservice.hpp"
 #include "syskb.hpp"
 #endif
 
@@ -153,6 +155,10 @@ private:
     std::vector<std::string> localAddrs;
     bool helloSent = false;
     double netTimer = 0, lastPing = 0;
+#ifdef __ANDROID__
+    double bgGraceUntil = 0;  // Stall-Watchdog-Karenz nach Hintergrundphase
+    bool inBgGrace() const { return GetTime() < bgGraceUntil; }
+#endif
     bool rematchRequested = false, rematchOffered = false;
     std::string chatText;
 
@@ -239,6 +245,9 @@ void App::initWindow() {
 void App::run() {
     std::signal(SIGPIPE, SIG_IGN);
     cfg.load();
+#ifdef __ANDROID__
+    bgservice::reset();  // kein stale Worker/Service aus vorheriger Instanz
+#endif
     portStr = std::to_string(cfg.port);
     assetDir = findAssetDir();
     initWindow();
@@ -276,6 +285,9 @@ void App::run() {
     }
     aiJob.cancel();
     conn.close();
+#ifdef __ANDROID__
+    bgservice::setActive(false);
+#endif
     cfg.save();
     scene.shutdown();
     gui::shutdown();
@@ -286,7 +298,33 @@ void App::run() {
 // ================================================================ Update
 
 void App::update(float dt) {
+#ifdef __ANDROID__
+    // Hintergrund-Karenz: Raylib blockiert im Hintergrund (keine Frames);
+    // bei Rückkehr (>5s Wandzeit-Lücke) bekommen Stall-Watchdogs 12s zum
+    // Resync (PING kommt ca. alle 2s), statt die Partie sofort zu beenden.
+    // Uhren sind von sich aus sicher (dt gedeckelt, MOVE resynct Stand).
+    {
+        using wclock = std::chrono::steady_clock;
+        static auto lastWall = wclock::now();
+        auto now = wclock::now();
+        double gap = std::chrono::duration<double>(now - lastWall).count();
+        lastWall = now;
+        if (gap > 5.0 && mode == Mode::Network && conn.state() == net::Connection::State::Connected) {
+            bgGraceUntil = GetTime() + 12.0;
+            toast("Zurück im Spiel – Verbindung wird geprüft …", {200, 230, 255, 255});
+        }
+    }
+#endif
     pollNetwork(dt);
+#ifdef __ANDROID__
+    // Service nur bei aktiver Netzwerkpartie (inkl. Lobby-Aufbau);
+    // sonst laeuft keine Notification.
+    bgservice::noteFrame();
+    bgservice::setActive(mode == Mode::Network &&
+                         (inGame || screen == Screen::Hosting || screen == Screen::Joining) &&
+                         conn.state() != net::Connection::State::Idle,
+                         &conn);
+#endif
     if (!inGame) updateDemo(dt);
 
     if (inGame) {
@@ -632,6 +670,9 @@ void App::pollNetwork(float dt) {
             helloSent = true;
         }
         if (netTimer > 12) {
+#ifdef __ANDROID__
+            if (inBgGrace()) return;  // gerade zurückgekehrt: Resync abwarten
+#endif
             netLost("Zeitüberschreitung beim Verbinden");
             return;
         }
@@ -646,7 +687,13 @@ void App::pollNetwork(float dt) {
             conn.send("PING");
             lastPing = GetTime();
         }
-        if (conn.secondsSinceReceive() > 15) netLost("Gegner antwortet nicht mehr");
+        // Hintergrund-Karenz: direkt nach App-Rückkehr nicht sofort aufgeben.
+        if (conn.secondsSinceReceive() > 15
+#ifdef __ANDROID__
+            && !inBgGrace()
+#endif
+        )
+            netLost("Gegner antwortet nicht mehr");
     }
 }
 

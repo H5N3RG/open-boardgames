@@ -42,7 +42,8 @@ std::string assetJoin(const std::string& dir, const std::string& rest) {
 
 // OpenGL ES 2.0 (Android) versteht kein "#version 330"; dort gilt GLSL ES 1.00.
 #ifdef __ANDROID__
-const char* VS = R"(attribute vec3 vertexPosition;
+const char* VS = R"(precision highp float;
+attribute vec3 vertexPosition;
 attribute vec2 vertexTexCoord;
 attribute vec3 vertexNormal;
 attribute vec4 vertexColor;
@@ -62,7 +63,11 @@ void main() {
 }
 )";
 
-const char* FS = R"(precision mediump float;
+const char* FS = R"(#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
 varying vec3 fragPos;
 varying vec2 fragTexCoord;
 varying vec3 fragNormal;

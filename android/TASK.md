@@ -61,6 +61,22 @@ Nach dem Hardreset fehlen in `android/src` gezielt (nicht im Desktop!):
    `precision mediump float` im Android-Fragment-Shader
    (`android/src/render.cpp`); Fix-Kandidat `highp` mit
    `GL_FRAGMENT_PRECISION_HIGH`-Fallback.
+   Stand: umgesetzt (VS `highp` explizit, FS `highp` mit Fallback),
+   Gerätetest offen. Falls Restwackeln bleibt: Depth-Bits/MSAA prüfen.
+11. Lebenszyklus: App lief nach komplettem Schließen weiter (START_STICKY-
+    Zombie-Service) und crashte beim Wiederöffnen (stale Native-State).
+    Fix: START_NOT_STICKY + bgservice::reset() beim Start. Menü-TopBar
+    +50 % (84dp-Basis, größerer Burger). Launcher-Icon: SVG-Pipeline
+    pensioniert, Vordergrund ist jetzt PNG aus android/assets/icon.png
+    (432px mit Safe-Padding, icon.svg bleibt Store-Artwork).
+10. Hintergrund: Partie überlebt App-Wechsel (Netzwerk). Umsetzung
+    Termux-Muster: `GameService` (Foreground-Service, Typ dataSync,
+    Notification) hält Prozess/Socket bei aktiver Netzwerkpartie
+    (inkl. Lobby); Engine-Karenz (12s) für Stall-Watchdogs nach Rückkehr;
+    Display-an (`KEEP_SCREEN_ON`) gegen Sleep. Start/Stopp via
+    `bgservice.{hpp,cpp}`, nur bei Netzwerkaktivität. Grenzen: sehr lange
+    Abwesenheit verliert regulär auf Zeit (Peer-Uhr), OS-Kill trotz
+    Service möglich (selten).
 
 ## Keyboard-Plan (offen)
 

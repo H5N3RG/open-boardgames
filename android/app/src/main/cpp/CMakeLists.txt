@@ -37,7 +37,8 @@ set(CHESS3D_SOURCES
   "${CHESS3D_ANDROID_DIR}/src/settings.cpp"
   "${CHESS3D_ANDROID_DIR}/src/render.cpp"
   "${CHESS3D_ANDROID_DIR}/src/audio.cpp"
-  "${CHESS3D_ANDROID_DIR}/src/syskb.cpp")
+  "${CHESS3D_ANDROID_DIR}/src/syskb.cpp"
+  "${CHESS3D_ANDROID_DIR}/src/bgservice.cpp")
 
 add_library(chess3d SHARED ${CHESS3D_SOURCES})
 target_compile_definitions(chess3d PRIVATE CHESS3D_VERSION="1.0.0")

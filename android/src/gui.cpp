@@ -571,7 +571,7 @@ int Menu::runMobile() {
 
     // --- Masse bestimmen (wie Desktop, aber im Drawer-Massstab)
     const float pad = 20 * U, gap = 10 * U, ctrlH = 48 * U;
-    const float tb = 56 * U;  // TopBar mit Hamburger
+    const float tb = 84 * U;  // TopBar mit Hamburger (+50 %: antippbar)
     float dw = std::min((float)W, std::max(560.0f * U, minWidth_ * U));
     float labelCol = 0, ctrlCol = 230 * U, inner = 0;
     for (auto& it : items_) {
@@ -672,7 +672,7 @@ int Menu::runMobile() {
     bool down = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
     bool drawerOpen = st.drawer > 0.5f;
 
-    Rectangle burger = {8 * U, (tb - 40 * U) / 2, 48 * U, 40 * U};
+    Rectangle burger = {12 * U, (tb - 60 * U) / 2, 64 * U, 60 * U};
     bool onBurger = CheckCollisionPointRec(mouse, burger);
     if (pressed && onBurger) {
         st.drawerTarget = drawerOpen ? 0 : 1;
@@ -913,17 +913,17 @@ int Menu::runMobile() {
     DrawRectangle(0, 0, W, (int)tb, {18, 20, 28, 245});
     DrawLine(0, (int)tb, W, (int)tb, {255, 255, 255, 40});
     {
-        float bw = 22 * U, bh = 2.5f * U, cx = burger.x + burger.width / 2;
+        float bw = 30 * U, bh = 3.0f * U, cx = burger.x + burger.width / 2;
         float cy = burger.y + burger.height / 2;
         Color bc = onBurger ? col::FOCUS : col::TEXT;
         for (int i = -1; i <= 1; i++)
-            DrawRectangleRounded({cx - bw / 2, cy + i * 7 * U - bh / 2, bw, bh}, 1, 4, fade(bc));
+            DrawRectangleRounded({cx - bw / 2, cy + i * 9.5f * U - bh / 2, bw, bh}, 1, 4, fade(bc));
         markUiRect({0, 0, (float)W, tb});
     }
     if (!titleStr.empty()) {
         float tx = burger.x + burger.width + 12 * U;
-        Vector2 tm = measure(titleStr, 24);
-        text(titleStr, tx, (tb - tm.y) / 2, 24, col::TEXT);
+        Vector2 tm = measure(titleStr, 26);
+        text(titleStr, tx, (tb - tm.y) / 2, 26, col::TEXT);
     }
     // Scroll-Hinweis
     if (maxScroll > 1 && drawerOpen) {

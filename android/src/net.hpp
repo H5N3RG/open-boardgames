@@ -10,6 +10,9 @@
 #include <deque>
 #include <string>
 #include <vector>
+#ifdef __ANDROID__
+#include <mutex>  // Herzschlag-Thread (bgservice): drahtneutral, nur Serialisierung
+#endif
 
 namespace net {
 
@@ -42,6 +45,12 @@ private:
     double lastRecv_ = 0;
     void fail(const std::string& msg);
     void flush();
+#ifdef __ANDROID__
+    // Serialisiert Main-Thread gegen Herzschlag-Thread. flush()/fail() sind
+    // interne Helfer und setzen gehaltenen Lock voraus (kein Doppel-Lock!).
+    // Rekursiv, da host()/connect() intern close() rufen.
+    mutable std::recursive_mutex mu_;
+#endif
 };
 
 }  // namespace net
