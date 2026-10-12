@@ -19,7 +19,8 @@
 #include "settings.hpp"
 #include "shell/audio.hpp"
 #include "shell/gui.hpp"
-#include "shell/net.hpp"
+#include "shell/hud.hpp"
+#include "shell/lobby.hpp"
 #include "shell/shell.hpp"
 
 using namespace chess;
@@ -27,18 +28,17 @@ namespace fs = std::filesystem;
 
 namespace {
 
-enum class Screen { Main, NewGame, Network, Help, Hosting, Joining, Game };
+enum class Screen { Main, NewGame, Lobby, Help, Game };
 enum class Popup { None, Pause, Promotion, GameOver, DrawOffer, Chat };
 enum class Mode { Local = 0, Computer = 1, Network = 2 };
 
 // Widget-IDs (muessen unter SHELL_ID_BASE bleiben)
 enum {
-    B_PLAY = 1, B_NETWORK, B_SETTINGS, B_HELP, B_LEAVE, B_START, B_BACK, B_HOST, B_JOIN, B_CANCEL,
+    B_PLAY = 1, B_NETWORK, B_SETTINGS, B_HELP, B_LEAVE, B_START, B_BACK,
     B_RESUME, B_UNDO, B_DRAW, B_RESIGN, B_FLIP, B_MAINMENU, B_SAVE_PGN, B_REMATCH, B_VIEW,
     B_ACCEPT, B_DECLINE,
     C_MODE, C_COLOR, C_LEVEL, C_TIME, C_BOARD, C_PIECES, C_ANIM,
     T_REFLECT, T_SHADOW, T_ROTATE, T_LEGAL, T_COORDS, T_MOVELIST,
-    F_NAME, F_PORT, F_HOST,
     B_PROMO = 100,
 };
 
@@ -109,12 +109,8 @@ private:
     Move promoFrom;
     Highlights hl;
 
-    // Netzwerk
-    net::Connection conn;
-    std::string portStr;
-    std::vector<std::string> localAddrs;
-    bool helloSent = false;
-    double netTimer = 0, lastPing = 0;
+    // Netzwerk: Verbindung und Lobby gehoeren der Shell, das Protokoll dem Spiel
+    NetLobby lobby;
     bool rematchRequested = false, rematchOffered = false;
     std::string chatText;
 
@@ -140,11 +136,8 @@ private:
     int bottomColor() const;
 
     // --- Netzwerk
-    void hostGame();
-    void joinGame();
-    void pollNetwork(float dt);
     void handleNetLine(const std::string& line);
-    void netLost(const std::string& why);
+    void onNetLost();
 
     // --- GUI
     void runMenus();
@@ -159,7 +152,19 @@ private:
 bool ChessModule::start(Shell& sh) {
     shell = &sh;
     cfg.load(shell->configDir("chess"));
-    portStr = std::to_string(cfg.port);
+    NetLobby::Hooks hooks;
+    hooks.hostOptions = [this](gui::Menu& m) {
+        std::vector<std::string> tcs;
+        for (int i = 0; i < TIME_CONTROL_COUNT; i++) tcs.push_back(TIME_CONTROLS[i].name);
+        m.choice(C_COLOR, "Deine Farbe", {"Weiß", "Schwarz", "Zufall"}, &cfg.colorChoice)
+            .choice(C_TIME, "Bedenkzeit", tcs, &cfg.timeControl);
+    };
+    hooks.hostSummary = [this] { return std::string(TIME_CONTROLS[cfg.timeControl].name); };
+    hooks.hello = [this] { return "HELLO " + std::to_string(PROTOCOL_VERSION) + " " + app().playerName; };
+    hooks.line = [this](const std::string& line) { handleNetLine(line); };
+    hooks.lost = [this] { onNetLost(); };
+    hooks.saveSettings = [this] { cfg.save(shell->configDir("chess")); };
+    lobby.init(*shell, "chess", &cfg.lastHost, &cfg.port, hooks);
     std::string assetDir = shell->assetDir("chess");
     if (!scene.init(assetDir)) {
         TraceLog(LOG_ERROR, "Assets nicht gefunden in %s", assetDir.c_str());
@@ -173,7 +178,7 @@ bool ChessModule::start(Shell& sh) {
 void ChessModule::stop() {
     if (!shell) return;
     aiJob.cancel();
-    conn.close();
+    lobby.close();
     cfg.save(shell->configDir("chess"));
     scene.shutdown();
 }
@@ -181,7 +186,7 @@ void ChessModule::stop() {
 // ================================================================ Update
 
 void ChessModule::update(float dt) {
-    pollNetwork(dt);
+    lobby.update(dt);
     if (!inGame) updateDemo(dt);
 
     if (inGame) {
@@ -203,11 +208,11 @@ void ChessModule::update(float dt) {
             if (mode != Mode::Network) {
                 if (clock[s] <= 0) timeoutFor(s);
             } else if (s == localColor && clock[s] <= 0) {
-                conn.send(std::string("TIMEOUT ") + (s == SIDE_WHITE ? "w" : "b"));
+                lobby.send(std::string("TIMEOUT ") + (s == SIDE_WHITE ? "w" : "b"));
                 timeoutFor(s);
             } else if (s != localColor && clock[s] < -3.0) {
                 // Gegner meldet sich nicht trotz abgelaufener Zeit
-                conn.send(std::string("TIMEOUT ") + (s == SIDE_WHITE ? "w" : "b"));
+                lobby.send(std::string("TIMEOUT ") + (s == SIDE_WHITE ? "w" : "b"));
                 timeoutFor(s);
             }
         }
@@ -284,7 +289,7 @@ void ChessModule::startGame(Mode m, int humanColor, int tc, int baseMs, int incM
 
 void ChessModule::leaveGame() {
     aiJob.cancel();
-    if (mode == Mode::Network) conn.close();
+    if (mode == Mode::Network) lobby.close();
     inGame = false;
     screen = Screen::Main;
     popup = Popup::None;
@@ -385,7 +390,7 @@ void ChessModule::doMove(const Move& m, bool fromRemote, double remoteClock) {
         char buf[64];
         std::snprintf(buf, sizeof buf, "MOVE %s %lld", toUci(played).c_str(),
                       timed ? (long long)(clock[mover] * 1000) : -1LL);
-        conn.send(buf);
+        lobby.send(buf);
     }
     if (game.pos.inCheck()) sfx::play(sfx::CHECK);
     else if (played.flags & CAPTURE) sfx::play(sfx::CAPTURE);
@@ -424,7 +429,7 @@ void ChessModule::undoMove() {
 void ChessModule::resign() {
     if (game.over()) return;
     int loser = mode == Mode::Local ? game.pos.side : localColor;
-    if (mode == Mode::Network) conn.send("RESIGN");
+    if (mode == Mode::Network) lobby.send("RESIGN");
     game.finish(loser == SIDE_WHITE ? Result::BlackWins : Result::WhiteWins, Reason::Resignation);
     onGameOver();
 }
@@ -459,86 +464,16 @@ void ChessModule::savePgn() {
 
 // ================================================================ Netzwerk
 
-void ChessModule::hostGame() {
-    cfg.port = std::clamp(std::atoi(portStr.c_str()), 1, 65535);
-    portStr = std::to_string(cfg.port);
-    cfg.save(shell->configDir("chess"));
-    if (!conn.host(cfg.port)) {
-        message("Fehler", conn.error());
-        return;
+// Verbindung waehrend der Partie verloren; die Lobby hat es bereits gemeldet
+void ChessModule::onNetLost() {
+    if (!game.over()) {
+        game.finish(localColor == SIDE_WHITE ? Result::WhiteWins : Result::BlackWins, Reason::Abandoned);
+        onGameOver();
     }
-    localAddrs = net::Connection::localAddresses();
-    helloSent = false;
-    netTimer = 0;
-    screen = Screen::Hosting;
+    rematchOffered = rematchRequested = false;
 }
 
-void ChessModule::joinGame() {
-    cfg.port = std::clamp(std::atoi(portStr.c_str()), 1, 65535);
-    portStr = std::to_string(cfg.port);
-    cfg.save(shell->configDir("chess"));
-    if (!conn.connect(cfg.lastHost, cfg.port)) {
-        message("Verbindung fehlgeschlagen", conn.error());
-        return;
-    }
-    helloSent = false;
-    netTimer = 0;
-    screen = Screen::Joining;
-}
-
-void ChessModule::netLost(const std::string& why) {
-    conn.close();
-    if (inGame && mode == Mode::Network) {
-        if (!game.over()) {
-            game.finish(localColor == SIDE_WHITE ? Result::WhiteWins : Result::BlackWins, Reason::Abandoned);
-            onGameOver();
-        }
-        toast(why, gui::col::WARN);
-        rematchOffered = rematchRequested = false;
-    } else {
-        screen = Screen::Network;
-        message("Netzwerk", why);
-    }
-}
-
-void ChessModule::pollNetwork(float dt) {
-    auto st = conn.state();
-    if (st == net::Connection::State::Idle) return;
-    conn.poll();
-    st = conn.state();
-    netTimer += dt;
-
-    if (st == net::Connection::State::Failed || st == net::Connection::State::Closed) {
-        std::string line;
-        while (conn.nextLine(line)) handleNetLine(line);  // letzte Nachrichten (z.B. BYE) verarbeiten
-        if (conn.state() != net::Connection::State::Idle)
-            netLost(conn.error().empty() ? "Verbindung beendet" : conn.error());
-        return;
-    }
-    if (screen == Screen::Joining) {
-        if (st == net::Connection::State::Connected && !helloSent) {
-            conn.send("HELLO " + std::to_string(PROTOCOL_VERSION) + " " + app().playerName);
-            helloSent = true;
-        }
-        if (netTimer > 12) {
-            netLost("Zeitüberschreitung beim Verbinden");
-            return;
-        }
-    }
-    if (st != net::Connection::State::Connected) return;
-
-    std::string line;
-    while (conn.nextLine(line)) handleNetLine(line);
-
-    if (inGame && mode == Mode::Network && conn.state() == net::Connection::State::Connected) {
-        if (GetTime() - lastPing > 2.0) {
-            conn.send("PING");
-            lastPing = GetTime();
-        }
-        if (conn.secondsSinceReceive() > 15) netLost("Gegner antwortet nicht mehr");
-    }
-}
-
+// Zeilen, die die Lobby nicht selbst behandelt (PING, CHAT, BYE, ERROR)
 void ChessModule::handleNetLine(const std::string& line) {
     std::istringstream in(line);
     std::string cmd;
@@ -550,44 +485,42 @@ void ChessModule::handleNetLine(const std::string& line) {
         return r.substr(0, 40);
     };
 
-    if (screen == Screen::Hosting && cmd == "HELLO") {
+    if (lobby.stage() == NetLobby::Stage::Hosting && cmd == "HELLO") {
         // Schach sendet nur die Versionszahl; andere Spiele der Sammlung "<spiel>/<version>"
         std::string tag;
         in >> tag;
         std::string name = rest();
         bool numeric = !tag.empty() && std::all_of(tag.begin(), tag.end(), [](unsigned char c) { return std::isdigit(c); });
         if (!numeric || std::atoi(tag.c_str()) != PROTOCOL_VERSION) {
-            conn.send(numeric ? "ERROR Inkompatible Version" : "ERROR Hier wird Schach gespielt");
-            netLost(numeric ? "Gegner nutzt eine inkompatible Version" : "Der Gegner wollte ein anderes Spiel spielen");
+            lobby.send(numeric ? "ERROR Inkompatible Version" : "ERROR Hier wird Schach gespielt");
+            lobby.fail(numeric ? "Gegner nutzt eine inkompatible Version" : "Der Gegner wollte ein anderes Spiel spielen");
             return;
         }
         int hostColor = cfg.colorChoice == 2 ? int(std::random_device{}() & 1) : cfg.colorChoice;
         const TimeControl& tc = TIME_CONTROLS[cfg.timeControl];
-        conn.send("WELCOME " + std::to_string(PROTOCOL_VERSION) + " " + (hostColor == SIDE_WHITE ? "w" : "b") +
+        lobby.send("WELCOME " + std::to_string(PROTOCOL_VERSION) + " " + (hostColor == SIDE_WHITE ? "w" : "b") +
                   " " + std::to_string(tc.baseSec * 1000) + " " + std::to_string(tc.incSec * 1000) + " " +
                   app().playerName);
         startGame(Mode::Network, hostColor, 0, tc.baseSec * 1000, tc.incSec * 1000);
         names[localColor] = app().playerName;
         names[localColor ^ 1] = name.empty() ? "Gast" : name;
+        lobby.matchStarted(names[localColor ^ 1]);
         return;
     }
-    if (screen == Screen::Joining && cmd == "WELCOME") {
+    if (lobby.stage() == NetLobby::Stage::Joining && cmd == "WELCOME") {
         int ver = 0, base = 0, inc = 0;
         std::string hc;
         in >> ver >> hc >> base >> inc;
         std::string name = rest();
         if (ver != PROTOCOL_VERSION) {
-            netLost("Host nutzt eine inkompatible Version");
+            lobby.fail("Host nutzt eine inkompatible Version");
             return;
         }
         int hostColor = hc == "b" ? SIDE_BLACK : SIDE_WHITE;
         startGame(Mode::Network, hostColor ^ 1, 0, base, inc);
         names[localColor] = app().playerName;
         names[localColor ^ 1] = name.empty() ? "Host" : name;
-        return;
-    }
-    if (cmd == "ERROR") {
-        netLost("Gegenseite: " + rest());
+        lobby.matchStarted(names[localColor ^ 1]);
         return;
     }
     if (!inGame || mode != Mode::Network) return;
@@ -599,8 +532,8 @@ void ChessModule::handleNetLine(const std::string& line) {
         if (game.over() || game.pos.side == localColor) return;
         auto m = game.parseUci(uci);
         if (!m) {
-            conn.send("ERROR Ungültiger Zug");
-            netLost("Ungültiger Zug vom Gegner empfangen");
+            lobby.send("ERROR Ungültiger Zug");
+            lobby.fail("Ungültiger Zug vom Gegner empfangen");
             return;
         }
         doMove(*m, true, ms >= 0 ? ms / 1000.0 : -1);
@@ -633,11 +566,6 @@ void ChessModule::handleNetLine(const std::string& line) {
             toast(names[localColor ^ 1] + " möchte eine Revanche", gui::col::FOCUS);
             sfx::play(sfx::NOTIFY);
         }
-    } else if (cmd == "CHAT") {
-        toast(names[localColor ^ 1] + ": " + rest(), {170, 210, 255, 255});
-        sfx::play(sfx::NOTIFY);
-    } else if (cmd == "BYE") {
-        netLost(names[localColor ^ 1] + " hat das Spiel verlassen");
     }
 }
 
@@ -700,7 +628,10 @@ void ChessModule::runMenus() {
                 .width(420);
             switch (m.run()) {
                 case B_PLAY: screen = Screen::NewGame; break;
-                case B_NETWORK: screen = Screen::Network; break;
+                case B_NETWORK:
+                    lobby.openMenu();
+                    screen = Screen::Lobby;
+                    break;
                 case B_SETTINGS: shell->openSettings(); break;
                 case B_HELP: screen = Screen::Help; break;
                 case B_LEAVE:
@@ -736,64 +667,9 @@ void ChessModule::runMenus() {
             }
             break;
         }
-        case Screen::Network: {
-            std::vector<std::string> tcs;
-            for (int i = 0; i < TIME_CONTROL_COUNT; i++) tcs.push_back(TIME_CONTROLS[i].name);
-            Menu m("network");
-            m.title("Netzwerkspiel")
-                .textField(F_NAME, "Dein Name", &app().playerName, 20)
-                .textField(F_PORT, "Port", &portStr, 5, true)
-                .space(6)
-                .label("Spiel eröffnen", gui::col::FOCUS, 22)
-                .choice(C_COLOR, "Deine Farbe", {"Weiß", "Schwarz", "Zufall"}, &cfg.colorChoice)
-                .choice(C_TIME, "Bedenkzeit", tcs, &cfg.timeControl)
-                .button(B_HOST, "Als Host warten")
-                .space(6)
-                .label("Einem Spiel beitreten", gui::col::FOCUS, 22)
-                .textField(F_HOST, "Adresse des Hosts", &cfg.lastHost, 40)
-                .button(B_JOIN, "Verbinden")
-                .space(6)
-                .button(B_BACK, "Zurück")
-                .width(600);
-            int r = m.run();
-            if (r == B_HOST) hostGame();
-            else if (r == B_JOIN) joinGame();
-            else if (r == B_BACK || r == gui::BACK) {
-                cfg.save(shell->configDir("chess"));
-                app().save();
-                screen = Screen::Main;
-            }
+        case Screen::Lobby:
+            if (lobby.runScreens()) screen = Screen::Main;
             break;
-        }
-        case Screen::Hosting: {
-            std::string dots(1 + int(GetTime() * 2) % 3, '.');
-            std::string addrs;
-            for (auto& a : localAddrs) addrs += (addrs.empty() ? "" : ",  ") + a;
-            if (addrs.empty()) addrs = "keine Netzwerkadresse gefunden";
-            Menu m("hosting");
-            m.title("Warte auf Gegner" + dots)
-                .label("Port " + std::to_string(cfg.port) + "  ·  " + TIME_CONTROLS[cfg.timeControl].name)
-                .label("Deine Adresse(n): " + addrs, gui::col::DIM, 20)
-                .label("Der Port muss in der Firewall freigegeben sein.", gui::col::DIM, 16)
-                .space(8)
-                .button(B_CANCEL, "Abbrechen")
-                .width(560);
-            int r = m.run();
-            if (r == B_CANCEL || r == gui::BACK) { conn.close(); screen = Screen::Network; }
-            break;
-        }
-        case Screen::Joining: {
-            std::string dots(1 + int(GetTime() * 2) % 3, '.');
-            Menu m("joining");
-            m.title("Verbinde" + dots)
-                .label(cfg.lastHost + ":" + std::to_string(cfg.port))
-                .space(8)
-                .button(B_CANCEL, "Abbrechen")
-                .width(480);
-            int r = m.run();
-            if (r == B_CANCEL || r == gui::BACK) { conn.close(); screen = Screen::Network; }
-            break;
-        }
         case Screen::Help: {
             Menu m("help");
             m.title("Steuerung")
@@ -845,7 +721,7 @@ void ChessModule::runPopups() {
                 case B_DRAW:
                     popup = Popup::None;
                     if (net) {
-                        conn.send("DRAW_OFFER");
+                        lobby.send("DRAW_OFFER");
                         toast("Remis angeboten", gui::col::DIM);
                     } else {
                         game.finish(Result::Draw, Reason::Agreement);
@@ -891,7 +767,7 @@ void ChessModule::runPopups() {
                 subColor = won ? gui::col::GOOD : gui::col::WARN;
             }
             bool net = mode == Mode::Network;
-            bool connected = conn.state() == net::Connection::State::Connected;
+            bool connected = lobby.connected();
             std::string rematch = !net ? "Neue Partie" : rematchOffered ? "Revanche annehmen"
                                 : rematchRequested ? "Revanche angefragt…" : "Revanche anbieten";
             Menu m("gameover");
@@ -910,7 +786,7 @@ void ChessModule::runPopups() {
                         startGame(mode, mode == Mode::Computer ? localColor : SIDE_WHITE, 0, int(baseTime * 1000),
                                   int(increment * 1000));
                     } else {
-                        conn.send("REMATCH");
+                        lobby.send("REMATCH");
                         if (rematchOffered)
                             startGame(Mode::Network, localColor ^ 1, 0, int(baseTime * 1000), int(increment * 1000));
                         else
@@ -934,77 +810,46 @@ void ChessModule::runPopups() {
                 .width(480);
             int r = m.run();
             if (r == B_ACCEPT) {
-                conn.send("DRAW_ACCEPT");
+                lobby.send("DRAW_ACCEPT");
                 game.finish(Result::Draw, Reason::Agreement);
                 onGameOver();
             } else if (r == B_DECLINE || r == gui::BACK) {
-                conn.send("DRAW_DECLINE");
+                lobby.send("DRAW_DECLINE");
                 popup = Popup::None;
             }
             break;
         }
-        case Popup::Chat: {
-            const float U = gui::u();
-            int ch;
-            while ((ch = GetCharPressed()) > 0)
-                if (chatText.size() < 120 && ch >= 32) {
-                    int len;
-                    const char* s = CodepointToUTF8(ch, &len);
-                    chatText.append(s, len);
-                }
-            if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && !chatText.empty()) {
-                size_t p = chatText.size() - 1;
-                while (p > 0 && (chatText[p] & 0xC0) == 0x80) p--;
-                chatText.erase(p);
-            }
-            float w = std::min(GetScreenWidth() - 40 * U, 760 * U), h = 56 * U;
-            Rectangle r = {(GetScreenWidth() - w) / 2, GetScreenHeight() - h - 60 * U, w, h};
-            gui::box(r, 1, true);
-            std::string line = "Nachricht: " + chatText + (std::fmod(GetTime(), 1.0) < 0.6 ? "_" : " ");
-            gui::text(line, r.x + 18 * U, r.y + (h - gui::measure("Ag", 22).y) / 2, 22, gui::col::TEXT);
-            if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
-                if (!chatText.empty()) {
-                    conn.send("CHAT " + chatText);
-                    toast(app().playerName + ": " + chatText, {200, 230, 255, 255});
-                }
-                popup = Popup::None;
-            } else if (IsKeyPressed(KEY_ESCAPE)) {
-                popup = Popup::None;
+        case Popup::Chat:
+            switch (hud::chatInput(chatText)) {
+                case hud::Chat::Sent: lobby.sendChat(chatText); [[fallthrough]];
+                case hud::Chat::Cancelled: popup = Popup::None; break;
+                case hud::Chat::Editing: break;
             }
             break;
-        }
     }
 }
 
 void ChessModule::drawHud() {
-    const float U = gui::u();
-    const int W = GetScreenWidth(), H = GetScreenHeight();
     int bottom = bottomColor();
 
     // Spielerkaesten: unten die zugewandte Farbe, oben die andere
-    auto playerBox = [&](int color, float y) {
-        float w = 330 * U, h = 74 * U, x = 18 * U;
-        bool active = !game.over() && game.pos.side == color;
-        gui::box({x, y, w, h}, 1, active);
-        std::string name = std::string(color == SIDE_WHITE ? "○ " : "● ") + names[color];
-        gui::text(name, x + 16 * U, y + 9 * U, 22, active ? gui::col::FOCUS : gui::col::TEXT);
+    auto playerBox = [&](int color, hud::Slot slot) {
+        hud::Player p;
+        p.name = std::string(color == SIDE_WHITE ? "○ " : "● ") + names[color];
+        p.active = !game.over() && game.pos.side == color;
         if (timed) {
-            std::string c = formatClock(clock[color]);
-            Color cc = clock[color] < 20 ? gui::col::WARN : active ? gui::col::FOCUS : gui::col::TEXT;
-            Vector2 cm = gui::measure(c, 26);
-            gui::text(c, x + w - cm.x - 16 * U, y + 7 * U, 26, cc);
+            p.side = formatClock(clock[color]);
+            p.sideColor = clock[color] < 20 ? gui::col::WARN : p.active ? gui::col::FOCUS : gui::col::TEXT;
         }
         // von dieser Farbe geschlagene Figuren des Gegners
-        std::string caps;
-        for (int t : game.capturedOf(color ^ 1)) caps += pieceGlyph(t, color ^ 1);
+        for (int t : game.capturedOf(color ^ 1)) p.detail += pieceGlyph(t, color ^ 1);
         int bal = game.materialBalance() * (color == SIDE_WHITE ? 1 : -1);
-        if (bal > 0) caps += "  +" + std::to_string(bal);
-        gui::text(caps, x + 16 * U, y + 40 * U, 20, gui::col::DIM);
+        if (bal > 0) p.detail += "  +" + std::to_string(bal);
+        hud::playerBox(slot, p);
     };
-    playerBox(bottom ^ 1, 18 * U);
-    playerBox(bottom, H - 92 * U);
+    playerBox(bottom ^ 1, hud::Slot::Top);
+    playerBox(bottom, hud::Slot::Bottom);
 
-    // Status in der Mitte oben
     std::string status;
     Color sc = gui::col::TEXT;
     if (game.over()) {
@@ -1022,37 +867,17 @@ void ChessModule::drawHud() {
         status += "  –  Schach!";
         sc = gui::col::WARN;
     }
-    Vector2 sm = gui::measure(status, 24);
-    Rectangle sr = {(W - sm.x) / 2 - 22 * U, 18 * U, sm.x + 44 * U, sm.y + 18 * U};
-    gui::box(sr);
-    gui::text(status, sr.x + 22 * U, sr.y + 9 * U, 24, sc);
+    hud::status(status, sc);
 
-    // Zugliste rechts
     if (cfg.showMoveList) {
-        float w = 250 * U, x = W - w - 18 * U, y = 18 * U;
-        int rowsMax = std::max(4, int((H - 160 * U) / (26 * U)) - 2);
-        int total = int(game.san.size() + 1) / 2;
-        int first = std::max(0, total - rowsMax);
-        int shown = total - first;
-        float h = (52 + std::max(1, shown) * 26) * U;
-        gui::box({x, y, w, h});
-        gui::text("Züge", x + 16 * U, y + 10 * U, 22, gui::col::FOCUS);
-        for (int i = 0; i < shown; i++) {
-            int n = first + i;
-            float ry = y + (44 + i * 26) * U;
-            gui::text(std::to_string(n + 1) + ".", x + 16 * U, ry, 19, gui::col::DIM);
-            gui::text(figurine(game.san[n * 2]), x + 62 * U, ry, 19, gui::col::TEXT);
-            if (size_t(n * 2 + 1) < game.san.size())
-                gui::text(figurine(game.san[n * 2 + 1]), x + 150 * U, ry, 19, gui::col::TEXT);
-        }
-        if (total == 0) gui::text("–", x + 16 * U, y + 44 * U, 19, gui::col::DIM);
+        std::vector<std::string> plies;
+        for (const std::string& san : game.san) plies.push_back(figurine(san));
+        hud::moveList(plies);
     }
 
-    // Hinweis unten rechts
     std::string hint = "Esc: Menü   ·   Rechte Maustaste: Kamera";
     if (mode == Mode::Network) hint += "   ·   Enter: Chat";
-    Vector2 hm = gui::measure(hint, 16);
-    gui::text(hint, W - hm.x - 20 * U, H - hm.y - 16 * U, 16, {200, 200, 210, 170});
+    hud::hint(hint);
 }
 
 void ChessModule::debugScene(const std::string& s) {
@@ -1062,15 +887,18 @@ void ChessModule::debugScene(const std::string& s) {
         scene.clearAnimations();
     };
     if (s == "newgame") screen = Screen::NewGame;
-    else if (s == "network") screen = Screen::Network;
+    else if (s == "network" || s == "host" || s == "join") {
+        lobby.openMenu();
+        screen = Screen::Lobby;
+        if (s == "host") lobby.host();
+        if (s == "join") lobby.join();
+    }
     else if (s == "help") screen = Screen::Help;
     else if (s == "closeup") {
         startGame(Mode::Local, SIDE_WHITE, 0);
         cfg.showMoveList = false;
         scene.setView(0.32f, 7.5f);
-    } else if (s == "host") hostGame();
-    else if (s == "join") joinGame();
-    else if (s == "game" || s == "pause" || s == "black") {
+    } else if (s == "game" || s == "pause" || s == "black") {
         startGame(Mode::Computer, s == "black" ? SIDE_BLACK : SIDE_WHITE, 4);
         aiJob.cancel();
         mode = Mode::Local;

@@ -71,7 +71,7 @@ Der Font ist DejaVu Sans Bold (siehe `assets/fonts/DejaVu-LICENSE.txt`).
 
 ## Netzwerkprotokoll
 
-Zeilenbasiert über TCP, Standard-Port 5555 für die ganze Sammlung. Jedes Spiel hat sein eigenes Protokoll: `src/games/chess/protocol.hpp` (unverändert Version 1, kompatibel zu chess3d-Clients) und `src/games/mill/protocol.hpp`. Spiel und Version stehen im Handshake; verbinden sich zwei verschiedene Spiele oder Versionen, lehnt der Host mit einer Meldung ab. Empfangene Züge werden immer auf Legalität geprüft.
+Zeilenbasiert über TCP, Standard-Port 5555 für die ganze Sammlung. Jedes Spiel hat sein eigenes Protokoll: `src/games/chess/protocol.hpp` (unverändert Version 1, kompatibel zu chess3d-Clients) und `src/games/mill/protocol.hpp`. Verbindungsaufbau, Lebenszeichen (`PING`), `CHAT`, `BYE` und `ERROR` übernimmt die gemeinsame Lobby (`src/shell/lobby.*`), alles andere das Spiel. Spiel und Version stehen im Handshake; verbinden sich zwei verschiedene Spiele oder Versionen, lehnt der Host mit einer Meldung ab. Empfangene Züge werden immer auf Legalität geprüft.
 
 ## Projektstruktur
 
@@ -82,6 +82,8 @@ src/shell/                Anwendung: Fenster, Spielauswahl, Einstellungen, Dialo
   shell.*                 Hauptschleife, Spielauswahl, Dienste für Spiele
   gui.*                   Neverball-artige Sofortmodus-GUI
   render3d.*              beleuchteter Shader, Orbit-Kamera, Markierungs-Texturen für 3D-Spiele
+  hud.*                   HUD-Bausteine: Spielerkästen, Statuszeile, Zugliste, Hinweis, Chat-Eingabe
+  lobby.*                 Netzwerk-Lobby: Verbindungsmenü, Warten/Verbinden, Überwachung, Chat
   audio.*  net.*  ini.*   Klangeffekte, TCP-Transport (zeilenbasiert), key=value-Dateien
   platform.*              Orte für Assets, Einstellungen, Daten (pro Plattform eine platform_*.cpp)
 src/games/games.cpp       Liste der Spiele

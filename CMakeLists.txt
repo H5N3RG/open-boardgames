@@ -30,6 +30,8 @@ set(SHELL_SOURCES
   src/shell/gui.cpp
   src/shell/audio.cpp
   src/shell/render3d.cpp
+  src/shell/hud.cpp
+  src/shell/lobby.cpp
   src/shell/net.cpp
   src/shell/ini.cpp
   src/shell/settings.cpp

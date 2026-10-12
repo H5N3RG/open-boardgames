@@ -13,24 +13,24 @@
 #include "settings.hpp"
 #include "shell/audio.hpp"
 #include "shell/gui.hpp"
-#include "shell/net.hpp"
+#include "shell/hud.hpp"
+#include "shell/lobby.hpp"
 #include "shell/shell.hpp"
 #include "view.hpp"
 
 namespace mill {
 namespace {
 
-enum class Screen { Main, NewGame, Network, Help, Hosting, Joining, Game };
+enum class Screen { Main, NewGame, Lobby, Help, Game };
 enum class Popup { None, Pause, GameOver, DrawOffer, Chat };
 enum class Mode { Local = 0, Computer = 1, Network = 2 };
 
 // Widget-IDs (muessen unter SHELL_ID_BASE bleiben)
 enum {
-    B_PLAY = 1, B_NETWORK, B_SETTINGS, B_HELP, B_LEAVE, B_START, B_BACK, B_HOST, B_JOIN, B_CANCEL,
+    B_PLAY = 1, B_NETWORK, B_SETTINGS, B_HELP, B_LEAVE, B_START, B_BACK,
     B_RESUME, B_UNDO, B_DRAW, B_RESIGN, B_FLIP, B_MAINMENU, B_REMATCH, B_VIEW, B_ACCEPT, B_DECLINE,
     C_MODE, C_COLOR, C_LEVEL, C_THEME, C_ANIM,
     T_FLYING, T_SHADOW, T_LEGAL, T_COORDS, T_MOVELIST,
-    F_NAME, F_PORT, F_HOST,
 };
 
 const float ANIM_DURATION[4] = {0.7f, 0.42f, 0.24f, 0.0f};
@@ -72,12 +72,8 @@ private:
     int pendFrom = -1, pendTo = -1;
     Marks marks;
 
-    // Netzwerk
-    net::Connection conn;
-    std::string portStr;
-    std::vector<std::string> localAddrs;
-    bool helloSent = false;
-    double netTimer = 0, lastPing = 0;
+    // Netzwerk: Verbindung und Lobby gehoeren der Shell, das Protokoll dem Spiel
+    NetLobby lobby;
     bool rematchRequested = false, rematchOffered = false;
     std::string chatText;
 
@@ -100,11 +96,8 @@ private:
     void faceSide(int side) { view.camera.seekYaw(side == SIDE_WHITE ? 0.0f : PI); }
     int bottomSide() const { return std::cos(view.camera.yaw) >= 0 ? SIDE_WHITE : SIDE_BLACK; }
 
-    void hostGame();
-    void joinGame();
-    void pollNetwork(float dt);
     void handleNetLine(const std::string& line);
-    void netLost(const std::string& why);
+    void onNetLost();
     void toast(const std::string& s, Color c = gui::col::TEXT) { shell->toast(s, c); }
 
     void runMenus();
@@ -117,7 +110,16 @@ private:
 bool MillModule::start(Shell& sh) {
     shell = &sh;
     cfg.load(cfgDir());
-    portStr = std::to_string(cfg.port);
+    NetLobby::Hooks hooks;
+    hooks.hostOptions = [this](gui::Menu& m) {
+        m.choice(C_COLOR, "Deine Farbe", {"Weiß (beginnt)", "Schwarz", "Zufall"}, &cfg.colorChoice)
+            .toggle(T_FLYING, "Springen mit drei Steinen", &cfg.flying);
+    };
+    hooks.hello = [this] { return std::string("HELLO ") + PROTOCOL_TAG + " " + shell->settings().playerName; };
+    hooks.line = [this](const std::string& line) { handleNetLine(line); };
+    hooks.lost = [this] { onNetLost(); };
+    hooks.saveSettings = [this] { cfg.save(cfgDir()); };
+    lobby.init(*shell, "mill", &cfg.lastHost, &cfg.port, hooks);
     std::string assetDir = shell->assetDir("mill");
     if (!view.init(assetDir)) {
         TraceLog(LOG_ERROR, "Assets nicht gefunden in %s", assetDir.c_str());
@@ -131,7 +133,7 @@ bool MillModule::start(Shell& sh) {
 void MillModule::stop() {
     if (!shell) return;
     aiJob.cancel();
-    conn.close();
+    lobby.close();
     cfg.save(cfgDir());
     view.shutdown();
 }
@@ -139,7 +141,7 @@ void MillModule::stop() {
 // ================================================================ Update
 
 void MillModule::update(float dt) {
-    pollNetwork(dt);
+    lobby.update(dt);
     if (!inGame) updateDemo(dt);
 
     if (inGame && mode == Mode::Computer && !game.over() && game.st.side != localSide) {
@@ -214,7 +216,7 @@ void MillModule::startGame(Mode m, int humanSide, bool flying) {
 
 void MillModule::leaveGame() {
     aiJob.cancel();
-    if (mode == Mode::Network) conn.close();
+    if (mode == Mode::Network) lobby.close();
     inGame = false;
     screen = Screen::Main;
     popup = Popup::None;
@@ -358,7 +360,7 @@ void MillModule::doMove(const Move& m, bool fromRemote) {
     } else {
         view.animate(before, m, dur);
     }
-    if (mode == Mode::Network && !fromRemote) conn.send("MOVE " + toText(m));
+    if (mode == Mode::Network && !fromRemote) lobby.send("MOVE " + toText(m));
     sfx::play(m.remove >= 0 ? sfx::CAPTURE : sfx::MOVE);
     selected = -1;
     dragging = false;
@@ -399,7 +401,7 @@ void MillModule::undoMove() {
 void MillModule::resign() {
     if (game.over()) return;
     int loser = mode == Mode::Local ? game.st.side : localSide;
-    if (mode == Mode::Network) conn.send("RESIGN");
+    if (mode == Mode::Network) lobby.send("RESIGN");
     game.finish(loser == SIDE_WHITE ? Result::BlackWins : Result::WhiteWins, Reason::Resignation);
     onGameOver();
 }
@@ -455,7 +457,10 @@ void MillModule::runMenus() {
                 .width(420);
             switch (m.run()) {
                 case B_PLAY: screen = Screen::NewGame; break;
-                case B_NETWORK: screen = Screen::Network; break;
+                case B_NETWORK:
+                    lobby.openMenu();
+                    screen = Screen::Lobby;
+                    break;
                 case B_SETTINGS: shell->openSettings(); break;
                 case B_HELP: screen = Screen::Help; break;
                 case B_LEAVE:
@@ -507,62 +512,9 @@ void MillModule::runMenus() {
             if (r == B_BACK || r == gui::BACK) screen = Screen::Main;
             break;
         }
-        case Screen::Network: {
-            Menu m("mill-network");
-            m.title("Netzwerkspiel")
-                .textField(F_NAME, "Dein Name", &shell->settings().playerName, 20)
-                .textField(F_PORT, "Port", &portStr, 5, true)
-                .space(6)
-                .label("Spiel eröffnen", gui::col::FOCUS, 22)
-                .choice(C_COLOR, "Deine Farbe", {"Weiß (beginnt)", "Schwarz", "Zufall"}, &cfg.colorChoice)
-                .toggle(T_FLYING, "Springen mit drei Steinen", &cfg.flying)
-                .button(B_HOST, "Als Host warten")
-                .space(6)
-                .label("Einem Spiel beitreten", gui::col::FOCUS, 22)
-                .textField(F_HOST, "Adresse des Hosts", &cfg.lastHost, 40)
-                .button(B_JOIN, "Verbinden")
-                .space(6)
-                .button(B_BACK, "Zurück")
-                .width(600);
-            int r = m.run();
-            if (r == B_HOST) hostGame();
-            else if (r == B_JOIN) joinGame();
-            else if (r == B_BACK || r == gui::BACK) {
-                cfg.save(cfgDir());
-                shell->settings().save();
-                screen = Screen::Main;
-            }
+        case Screen::Lobby:
+            if (lobby.runScreens()) screen = Screen::Main;
             break;
-        }
-        case Screen::Hosting: {
-            std::string dots(1 + int(GetTime() * 2) % 3, '.');
-            std::string addrs;
-            for (auto& a : localAddrs) addrs += (addrs.empty() ? "" : ",  ") + a;
-            if (addrs.empty()) addrs = "keine Netzwerkadresse gefunden";
-            Menu m("mill-hosting");
-            m.title("Warte auf Gegner" + dots)
-                .label("Port " + std::to_string(cfg.port))
-                .label("Deine Adresse(n): " + addrs, gui::col::DIM, 20)
-                .label("Der Port muss in der Firewall freigegeben sein.", gui::col::DIM, 16)
-                .space(8)
-                .button(B_CANCEL, "Abbrechen")
-                .width(560);
-            int r = m.run();
-            if (r == B_CANCEL || r == gui::BACK) { conn.close(); screen = Screen::Network; }
-            break;
-        }
-        case Screen::Joining: {
-            std::string dots(1 + int(GetTime() * 2) % 3, '.');
-            Menu m("mill-joining");
-            m.title("Verbinde" + dots)
-                .label(cfg.lastHost + ":" + std::to_string(cfg.port))
-                .space(8)
-                .button(B_CANCEL, "Abbrechen")
-                .width(480);
-            int r = m.run();
-            if (r == B_CANCEL || r == gui::BACK) { conn.close(); screen = Screen::Network; }
-            break;
-        }
         case Screen::Game:
             if (popup == Popup::None && IsKeyPressed(KEY_ESCAPE))
                 popup = game.over() ? Popup::GameOver : Popup::Pause;
@@ -594,7 +546,7 @@ void MillModule::runPopups() {
                 case B_DRAW:
                     popup = Popup::None;
                     if (net) {
-                        conn.send("DRAW_OFFER");
+                        lobby.send("DRAW_OFFER");
                         toast("Unentschieden angeboten", gui::col::DIM);
                     } else {
                         game.finish(Result::Draw, Reason::Agreement);
@@ -617,7 +569,7 @@ void MillModule::runPopups() {
                 subColor = won ? gui::col::GOOD : gui::col::WARN;
             }
             bool net = mode == Mode::Network;
-            bool connected = conn.state() == net::Connection::State::Connected;
+            bool connected = lobby.connected();
             std::string rematch = !net ? "Neue Partie" : rematchOffered ? "Revanche annehmen"
                                 : rematchRequested ? "Revanche angefragt…" : "Revanche anbieten";
             Menu m("mill-gameover");
@@ -634,7 +586,7 @@ void MillModule::runPopups() {
                     if (!net) {
                         startGame(mode, localSide, game.rules.flying);
                     } else {
-                        conn.send("REMATCH");
+                        lobby.send("REMATCH");
                         if (rematchOffered) startGame(Mode::Network, localSide ^ 1, game.rules.flying);  // Farbwechsel
                         else rematchRequested = true;
                     }
@@ -655,129 +607,37 @@ void MillModule::runPopups() {
                 .width(480);
             int r = m.run();
             if (r == B_ACCEPT) {
-                conn.send("DRAW_ACCEPT");
+                lobby.send("DRAW_ACCEPT");
                 game.finish(Result::Draw, Reason::Agreement);
                 onGameOver();
             } else if (r == B_DECLINE || r == gui::BACK) {
-                conn.send("DRAW_DECLINE");
+                lobby.send("DRAW_DECLINE");
                 popup = Popup::None;
             }
             break;
         }
-        case Popup::Chat: {
-            const float U = gui::u();
-            int ch;
-            while ((ch = GetCharPressed()) > 0)
-                if (chatText.size() < 120 && ch >= 32) {
-                    int len;
-                    const char* utf8 = CodepointToUTF8(ch, &len);
-                    chatText.append(utf8, len);
-                }
-            if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && !chatText.empty()) {
-                size_t p = chatText.size() - 1;
-                while (p > 0 && (chatText[p] & 0xC0) == 0x80) p--;
-                chatText.erase(p);
-            }
-            float w = std::min(GetScreenWidth() - 40 * U, 760 * U), h = 56 * U;
-            Rectangle r = {(GetScreenWidth() - w) / 2, GetScreenHeight() - h - 60 * U, w, h};
-            gui::box(r, 1, true);
-            std::string line = "Nachricht: " + chatText + (std::fmod(GetTime(), 1.0) < 0.6 ? "_" : " ");
-            gui::text(line, r.x + 18 * U, r.y + (h - gui::measure("Ag", 22).y) / 2, 22, gui::col::TEXT);
-            if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
-                if (!chatText.empty()) {
-                    conn.send("CHAT " + chatText);
-                    toast(shell->settings().playerName + ": " + chatText, {200, 230, 255, 255});
-                }
-                popup = Popup::None;
-            } else if (IsKeyPressed(KEY_ESCAPE)) {
-                popup = Popup::None;
+        case Popup::Chat:
+            switch (hud::chatInput(chatText)) {
+                case hud::Chat::Sent: lobby.sendChat(chatText); [[fallthrough]];
+                case hud::Chat::Cancelled: popup = Popup::None; break;
+                case hud::Chat::Editing: break;
             }
             break;
-        }
     }
 }
 
 // ================================================================ Netzwerk
 
-void MillModule::hostGame() {
-    cfg.port = std::clamp(std::atoi(portStr.c_str()), 1, 65535);
-    portStr = std::to_string(cfg.port);
-    cfg.save(cfgDir());
-    if (!conn.host(cfg.port)) {
-        shell->message("Fehler", conn.error());
-        return;
+// Verbindung waehrend der Partie verloren; die Lobby hat es bereits gemeldet
+void MillModule::onNetLost() {
+    if (!game.over()) {
+        game.finish(localSide == SIDE_WHITE ? Result::WhiteWins : Result::BlackWins, Reason::Abandoned);
+        onGameOver();
     }
-    localAddrs = net::Connection::localAddresses();
-    helloSent = false;
-    netTimer = 0;
-    screen = Screen::Hosting;
+    rematchOffered = rematchRequested = false;
 }
 
-void MillModule::joinGame() {
-    cfg.port = std::clamp(std::atoi(portStr.c_str()), 1, 65535);
-    portStr = std::to_string(cfg.port);
-    cfg.save(cfgDir());
-    if (!conn.connect(cfg.lastHost, cfg.port)) {
-        shell->message("Verbindung fehlgeschlagen", conn.error());
-        return;
-    }
-    helloSent = false;
-    netTimer = 0;
-    screen = Screen::Joining;
-}
-
-void MillModule::netLost(const std::string& why) {
-    conn.close();
-    if (inGame && mode == Mode::Network) {
-        if (!game.over()) {
-            game.finish(localSide == SIDE_WHITE ? Result::WhiteWins : Result::BlackWins, Reason::Abandoned);
-            onGameOver();
-        }
-        toast(why, gui::col::WARN);
-        rematchOffered = rematchRequested = false;
-    } else {
-        screen = Screen::Network;
-        shell->message("Netzwerk", why);
-    }
-}
-
-void MillModule::pollNetwork(float dt) {
-    using State = net::Connection::State;
-    if (conn.state() == State::Idle) return;
-    conn.poll();
-    State st = conn.state();
-    netTimer += dt;
-
-    if (st == State::Failed || st == State::Closed) {
-        std::string line;
-        while (conn.nextLine(line)) handleNetLine(line);  // letzte Nachrichten (z.B. BYE) verarbeiten
-        if (conn.state() != State::Idle) netLost(conn.error().empty() ? "Verbindung beendet" : conn.error());
-        return;
-    }
-    if (screen == Screen::Joining) {
-        if (st == State::Connected && !helloSent) {
-            conn.send(std::string("HELLO ") + PROTOCOL_TAG + " " + shell->settings().playerName);
-            helloSent = true;
-        }
-        if (netTimer > 12) {
-            netLost("Zeitüberschreitung beim Verbinden");
-            return;
-        }
-    }
-    if (st != State::Connected) return;
-
-    std::string line;
-    while (conn.nextLine(line)) handleNetLine(line);
-
-    if (inGame && mode == Mode::Network && conn.state() == State::Connected) {
-        if (GetTime() - lastPing > 2.0) {
-            conn.send("PING");
-            lastPing = GetTime();
-        }
-        if (conn.secondsSinceReceive() > 15) netLost("Gegner antwortet nicht mehr");
-    }
-}
-
+// Zeilen, die die Lobby nicht selbst behandelt (PING, CHAT, BYE, ERROR)
 void MillModule::handleNetLine(const std::string& line) {
     std::istringstream in(line);
     std::string cmd;
@@ -789,42 +649,40 @@ void MillModule::handleNetLine(const std::string& line) {
         return r.substr(0, maxLen);
     };
 
-    if (screen == Screen::Hosting && cmd == "HELLO") {
+    if (lobby.stage() == NetLobby::Stage::Hosting && cmd == "HELLO") {
         std::string tag;
         in >> tag;
         std::string name = rest(40);
         if (tag != PROTOCOL_TAG) {
             // anderes Spiel der Sammlung (Schach sendet nur eine Zahl) oder andere Version
             bool otherGame = tag.rfind("mill/", 0) != 0;
-            conn.send(otherGame ? "ERROR Hier wird Mühle gespielt" : "ERROR Inkompatible Version");
-            netLost(otherGame ? "Der Gegner wollte ein anderes Spiel spielen" : "Gegner nutzt eine inkompatible Version");
+            lobby.send(otherGame ? "ERROR Hier wird Mühle gespielt" : "ERROR Inkompatible Version");
+            lobby.fail(otherGame ? "Der Gegner wollte ein anderes Spiel spielen" : "Gegner nutzt eine inkompatible Version");
             return;
         }
         int hostSide = cfg.colorChoice == 2 ? int(std::random_device{}() & 1) : cfg.colorChoice;
-        conn.send(std::string("WELCOME ") + PROTOCOL_TAG + " " + (hostSide == SIDE_WHITE ? "w" : "b") + " " +
+        lobby.send(std::string("WELCOME ") + PROTOCOL_TAG + " " + (hostSide == SIDE_WHITE ? "w" : "b") + " " +
                   (cfg.flying ? "1" : "0") + " " + shell->settings().playerName);
         startGame(Mode::Network, hostSide, cfg.flying);
         names[localSide] = shell->settings().playerName;
         names[localSide ^ 1] = name.empty() ? "Gast" : name;
+        lobby.matchStarted(names[localSide ^ 1]);
         return;
     }
-    if (screen == Screen::Joining && cmd == "WELCOME") {
+    if (lobby.stage() == NetLobby::Stage::Joining && cmd == "WELCOME") {
         std::string tag, hostColor;
         int flying = 1;
         in >> tag >> hostColor >> flying;
         std::string name = rest(40);
         if (tag != PROTOCOL_TAG) {
-            netLost(tag.rfind("mill/", 0) == 0 ? "Host nutzt eine inkompatible Version"
+            lobby.fail(tag.rfind("mill/", 0) == 0 ? "Host nutzt eine inkompatible Version"
                                               : "Der Host spielt ein anderes Spiel");
             return;
         }
         startGame(Mode::Network, hostColor == "b" ? SIDE_WHITE : SIDE_BLACK, flying != 0);
         names[localSide] = shell->settings().playerName;
         names[localSide ^ 1] = name.empty() ? "Host" : name;
-        return;
-    }
-    if (cmd == "ERROR") {
-        netLost("Gegenseite: " + rest(80));
+        lobby.matchStarted(names[localSide ^ 1]);
         return;
     }
     if (!inGame || mode != Mode::Network) return;
@@ -835,8 +693,8 @@ void MillModule::handleNetLine(const std::string& line) {
         if (game.over() || game.st.side == localSide) return;
         auto m = game.parse(text);
         if (!m) {
-            conn.send("ERROR Ungültiger Zug");
-            netLost("Ungültiger Zug vom Gegner empfangen");
+            lobby.send("ERROR Ungültiger Zug");
+            lobby.fail("Ungültiger Zug vom Gegner empfangen");
             return;
         }
         doMove(*m, true);
@@ -865,40 +723,32 @@ void MillModule::handleNetLine(const std::string& line) {
             toast(names[localSide ^ 1] + " möchte eine Revanche", gui::col::FOCUS);
             sfx::play(sfx::NOTIFY);
         }
-    } else if (cmd == "CHAT") {
-        toast(names[localSide ^ 1] + ": " + rest(120), {170, 210, 255, 255});
-        sfx::play(sfx::NOTIFY);
-    } else if (cmd == "BYE") {
-        netLost(names[localSide ^ 1] + " hat das Spiel verlassen");
     }
 }
 
 void MillModule::drawHud() {
-    const float U = gui::u();
-    const int W = GetScreenWidth(), H = GetScreenHeight();
     const State st = shownState();
     int bottom = bottomSide();
 
     // Spielerkaesten: unten die zugewandte Farbe, oben die andere
-    auto playerBox = [&](int side, float y) {
-        float w = 330 * U, h = 74 * U, x = 18 * U;
-        bool active = !game.over() && game.st.side == side;
-        gui::box({x, y, w, h}, 1, active);
-        std::string name = std::string(side == SIDE_WHITE ? "○ " : "● ") + names[side];
-        gui::text(name, x + 16 * U, y + 9 * U, 22, active ? gui::col::FOCUS : gui::col::TEXT);
-        std::string info = "Brett: " + std::to_string(st.onBoard[side]);
-        if (st.inHand[side] > 0) info = "Hand: " + std::to_string(st.inHand[side]) + "   ·   " + info;
+    auto playerBox = [&](int side, hud::Slot slot) {
+        hud::Player p;
+        p.name = std::string(side == SIDE_WHITE ? "○ " : "● ") + names[side];
+        p.active = !game.over() && game.st.side == side;
+        p.detail = "Brett: " + std::to_string(st.onBoard[side]);
+        if (st.inHand[side] > 0) p.detail = "Hand: " + std::to_string(st.inHand[side]) + "   ·   " + p.detail;
         int lost = STONES - st.onBoard[side] - st.inHand[side];
-        if (lost > 0) info += "   ·   verloren: " + std::to_string(lost);
-        gui::text(info, x + 16 * U, y + 42 * U, 18, gui::col::DIM);
+        if (lost > 0) p.detail += "   ·   verloren: " + std::to_string(lost);
+        p.detailSize = 18;
+        hud::playerBox(slot, p);
     };
-    playerBox(bottom ^ 1, 18 * U);
-    playerBox(bottom, H - 92 * U);
+    playerBox(bottom ^ 1, hud::Slot::Top);
+    playerBox(bottom, hud::Slot::Bottom);
 
-    // Status in der Mitte oben
     std::string status;
     Color sc = gui::col::TEXT;
     int s = game.st.side;
+    bool fly = game.st.flying(game.rules);
     if (game.over()) {
         status = std::string(resultText(game.result)) + " – " + reasonText(game.reason);
         sc = gui::col::FOCUS;
@@ -909,41 +759,18 @@ void MillModule::drawHud() {
     } else if (pending) {
         status = "Mühle! Nimm einen Stein";
         sc = gui::col::FOCUS;
+    } else if (mode == Mode::Local) {
+        status = std::string(SIDE_NAME[s]) + (game.st.placing() ? " setzt" : fly ? " springt" : " zieht");
     } else {
-        const char* what = game.st.placing() ? "setzt" : game.st.flying(game.rules) ? "springt" : "zieht";
-        status = mode == Mode::Local ? std::string(SIDE_NAME[s]) + " " + what
-                                     : std::string("Du ") + (game.st.placing() ? "setzt" : game.st.flying(game.rules) ? "springst" : "ziehst");
+        status = game.st.placing() ? "Du setzt" : fly ? "Du springst" : "Du ziehst";
     }
-    Vector2 sm = gui::measure(status, 24);
-    Rectangle sr = {(W - sm.x) / 2 - 22 * U, 18 * U, sm.x + 44 * U, sm.y + 18 * U};
-    gui::box(sr);
-    gui::text(status, sr.x + 22 * U, sr.y + 9 * U, 24, sc);
+    hud::status(status, sc);
 
-    // Zugliste rechts
-    if (cfg.showMoveList) {
-        float w = 280 * U, x = W - w - 18 * U, y = 18 * U;
-        int rowsMax = std::max(4, int((H - 160 * U) / (26 * U)) - 2);
-        int total = int(game.notation.size() + 1) / 2;
-        int first = std::max(0, total - rowsMax);
-        int shown = total - first;
-        float h = (52 + std::max(1, shown) * 26) * U;
-        gui::box({x, y, w, h});
-        gui::text("Züge", x + 16 * U, y + 10 * U, 22, gui::col::FOCUS);
-        for (int i = 0; i < shown; i++) {
-            int n = first + i;
-            float ry = y + (44 + i * 26) * U;
-            gui::text(std::to_string(n + 1) + ".", x + 16 * U, ry, 18, gui::col::DIM);
-            gui::text(game.notation[n * 2], x + 58 * U, ry, 18, gui::col::TEXT);
-            if (size_t(n * 2 + 1) < game.notation.size())
-                gui::text(game.notation[n * 2 + 1], x + 166 * U, ry, 18, gui::col::TEXT);
-        }
-        if (total == 0) gui::text("–", x + 16 * U, y + 44 * U, 18, gui::col::DIM);
-    }
+    if (cfg.showMoveList) hud::moveList(game.notation, 280);
 
     std::string hint = "Esc: Menü   ·   Rechte Maustaste: Kamera";
     if (mode == Mode::Network) hint += "   ·   Enter: Chat";
-    Vector2 hm = gui::measure(hint, 16);
-    gui::text(hint, W - hm.x - 20 * U, H - hm.y - 16 * U, 16, {200, 200, 210, 170});
+    hud::hint(hint);
 }
 
 void MillModule::debugScene(const std::string& s) {
@@ -954,9 +781,12 @@ void MillModule::debugScene(const std::string& s) {
     };
     if (s == "newgame") screen = Screen::NewGame;
     else if (s == "help") screen = Screen::Help;
-    else if (s == "network") screen = Screen::Network;
-    else if (s == "host") hostGame();
-    else if (s == "join") joinGame();
+    else if (s == "network" || s == "host" || s == "join") {
+        lobby.openMenu();
+        screen = Screen::Lobby;
+        if (s == "host") lobby.host();
+        if (s == "join") lobby.join();
+    }
     else if (s == "game" || s == "pause" || s == "mill" || s == "closeup") {
         startGame(Mode::Local, SIDE_WHITE, true);
         play({"d7", "d6", "a4", "b4", "g7", "a7", "d1", "f4", "g1", "g4", "c3", "e3"});
