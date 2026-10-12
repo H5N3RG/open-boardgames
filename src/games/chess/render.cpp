@@ -10,6 +10,7 @@
 #include "rlgl.h"
 #include "settings.hpp"
 #include "shell/platform.hpp"
+#include "shell/render3d.hpp"
 
 using namespace chess;
 
@@ -35,199 +36,47 @@ const int PIECE_THEME_COUNT = sizeof(PIECE_THEMES) / sizeof(PIECE_THEMES[0]);
 
 namespace {
 
-// Zwei Shader-Dialekte: Desktop-GL 3.3 und GLSL ES 1.00 (OpenGL ES 2.0, kennt
-// kein "#version 330"). Gewaehlt wird zur Laufzeit anhand der GL-Version.
-const char* VS = R"(#version 330
-in vec3 vertexPosition;
-in vec2 vertexTexCoord;
-in vec3 vertexNormal;
-in vec4 vertexColor;
-uniform mat4 mvp;
-uniform mat4 matModel;
-uniform mat4 matNormal;
-out vec3 fragPos;
-out vec2 fragTexCoord;
-out vec3 fragNormal;
-out vec4 fragColor;
-void main() {
-    fragPos = vec3(matModel * vec4(vertexPosition, 1.0));
-    fragTexCoord = vertexTexCoord;
-    fragColor = vertexColor;
-    fragNormal = normalize(vec3(matNormal * vec4(vertexNormal, 0.0)));
-    gl_Position = mvp * vec4(vertexPosition, 1.0);
-}
-)";
-
-const char* FS = R"(#version 330
-in vec3 fragPos;
-in vec2 fragTexCoord;
-in vec3 fragNormal;
-in vec4 fragColor;
-uniform sampler2D texture0;
-uniform vec4 colDiffuse;
-uniform vec3 viewPos;
-uniform vec3 lightDir;
-uniform vec3 ambient;
-uniform float lit;
-uniform float specStrength;
-uniform float shininess;
-out vec4 finalColor;
-void main() {
-    vec4 base = texture(texture0, fragTexCoord) * colDiffuse * fragColor;
-    if (lit < 0.5) { finalColor = base; return; }
-    vec3 n = normalize(fragNormal);
-    vec3 L = normalize(-lightDir);
-    vec3 V = normalize(viewPos - fragPos);
-    vec3 H = normalize(L + V);
-    float diff = max(dot(n, L), 0.0);
-    float fill = max(dot(n, normalize(vec3(0.6, 0.35, 0.7))), 0.0) * 0.22;
-    float spec = pow(max(dot(n, H), 0.0), shininess) * specStrength;
-    float rim = pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.28;
-    // leichte Verdunkelung nahe dem Brett (Kontaktschatten)
-    float ao = mix(0.72, 1.0, clamp(abs(fragPos.y) * 3.0, 0.0, 1.0));
-    vec3 c = base.rgb * (ambient + diff * 0.78 + fill) * ao + vec3(spec) + rim * vec3(0.55, 0.65, 0.9);
-    finalColor = vec4(c, base.a);
-}
-)";
-
-const char* VS_ES = R"(precision highp float;
-attribute vec3 vertexPosition;
-attribute vec2 vertexTexCoord;
-attribute vec3 vertexNormal;
-attribute vec4 vertexColor;
-uniform mat4 mvp;
-uniform mat4 matModel;
-uniform mat4 matNormal;
-varying vec3 fragPos;
-varying vec2 fragTexCoord;
-varying vec3 fragNormal;
-varying vec4 fragColor;
-void main() {
-    fragPos = vec3(matModel * vec4(vertexPosition, 1.0));
-    fragTexCoord = vertexTexCoord;
-    fragColor = vertexColor;
-    fragNormal = normalize(vec3(matNormal * vec4(vertexNormal, 0.0)));
-    gl_Position = mvp * vec4(vertexPosition, 1.0);
-}
-)";
-
-const char* FS_ES = R"(#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-varying vec3 fragPos;
-varying vec2 fragTexCoord;
-varying vec3 fragNormal;
-varying vec4 fragColor;
-uniform sampler2D texture0;
-uniform vec4 colDiffuse;
-uniform vec3 viewPos;
-uniform vec3 lightDir;
-uniform vec3 ambient;
-uniform float lit;
-uniform float specStrength;
-uniform float shininess;
-void main() {
-    vec4 base = texture2D(texture0, fragTexCoord) * colDiffuse * fragColor;
-    if (lit < 0.5) { gl_FragColor = base; return; }
-    vec3 n = normalize(fragNormal);
-    vec3 L = normalize(-lightDir);
-    vec3 V = normalize(viewPos - fragPos);
-    vec3 H = normalize(L + V);
-    float diff = max(dot(n, L), 0.0);
-    float fill = max(dot(n, normalize(vec3(0.6, 0.35, 0.7))), 0.0) * 0.22;
-    float spec = pow(max(dot(n, H), 0.0), shininess) * specStrength;
-    float rim = pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.28;
-    // leichte Verdunkelung nahe dem Brett (Kontaktschatten)
-    float ao = mix(0.72, 1.0, clamp(abs(fragPos.y) * 3.0, 0.0, 1.0));
-    vec3 c = base.rgb * (ambient + diff * 0.78 + fill) * ao + vec3(spec) + rim * vec3(0.55, 0.65, 0.9);
-    gl_FragColor = vec4(c, base.a);
-}
-)";
-
-
-Texture2D makeTexture(int size, const std::function<float(float, float)>& alphaAt) {
-    Image img = GenImageColor(size, size, BLANK);
-    Color* px = (Color*)img.data;
-    for (int y = 0; y < size; y++)
-        for (int x = 0; x < size; x++) {
-            float u = (x + 0.5f) / size * 2 - 1, v = (y + 0.5f) / size * 2 - 1;
-            float a = std::clamp(alphaAt(u, v), 0.0f, 1.0f);
-            px[y * size + x] = {255, 255, 255, (unsigned char)(a * 255)};
-        }
-    Texture2D t = LoadTextureFromImage(img);
-    UnloadImage(img);
-    GenTextureMipmaps(&t);
-    SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
-    return t;
-}
-
-float smooth(float e0, float e1, float x) {
-    float t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
-    return t * t * (3 - 2 * t);
-}
-
 const float PIECE_HEIGHT[7] = {0, 0.56f, 0.8f, 0.82f, 0.68f, 0.9f, 1.07f};
 }  // namespace
 
 Vector3 Scene::squareCenter(int sq) { return {fileOf(sq) - 3.5f, 0.0f, 3.5f - rankOf(sq)}; }
 
 bool Scene::init(const std::string& dir) {
-    bool es = rlGetVersion() == RL_OPENGL_ES_20 || rlGetVersion() == RL_OPENGL_ES_30;
-    shader_ = es ? LoadShaderFromMemory(VS_ES, FS_ES) : LoadShaderFromMemory(VS, FS);
-    shader_.locs[SHADER_LOC_MATRIX_MODEL] = GetShaderLocation(shader_, "matModel");
-    shader_.locs[SHADER_LOC_MATRIX_NORMAL] = GetShaderLocation(shader_, "matNormal");
-    locViewPos_ = GetShaderLocation(shader_, "viewPos");
-    locLit_ = GetShaderLocation(shader_, "lit");
-    locSpec_ = GetShaderLocation(shader_, "specStrength");
-    locShine_ = GetShaderLocation(shader_, "shininess");
-    locLightDir_ = GetShaderLocation(shader_, "lightDir");
-    locAmbient_ = GetShaderLocation(shader_, "ambient");
-    Vector3 ld = Vector3Normalize({-0.45f, -1.0f, -0.35f});
-    Vector3 amb = {0.34f, 0.34f, 0.38f};
-    SetShaderValue(shader_, locLightDir_, &ld, SHADER_UNIFORM_VEC3);
-    SetShaderValue(shader_, locAmbient_, &amb, SHADER_UNIFORM_VEC3);
+    lit_.load();
 
     const char* names[7] = {nullptr, "pawn", "knight", "bishop", "rook", "queen", "king"};
     bool ok = true;
-    auto useShader = [&](Model& m) {
-        for (int i = 0; i < m.materialCount; i++) m.materials[i].shader = shader_;
-    };
     for (int t = PAWN; t <= KING; t++) {
         std::string p = platform::join(dir, std::string("models/") + names[t] + ".glb");
         pieces_[t] = LoadModel(p.c_str());
         if (pieces_[t].meshCount == 0) ok = false;
-        useShader(pieces_[t]);
+        lit_.use(pieces_[t]);
     }
     frame_ = LoadModel(platform::join(dir, "models/frame.glb").c_str());
     if (frame_.meshCount == 0) ok = false;
-    useShader(frame_);
+    lit_.use(frame_);
     square_ = LoadModelFromMesh(GenMeshCube(1.0f, 0.12f, 1.0f));
-    useShader(square_);
+    lit_.use(square_);
     quad_ = LoadModelFromMesh(GenMeshPlane(1.0f, 1.0f, 1, 1));
-    useShader(quad_);
+    lit_.use(quad_);
 
-    texShadow_ = makeTexture(128, [](float u, float v) {
+    texShadow_ = makeAlphaTexture(128, [](float u, float v) {
         float d = std::sqrt(u * u + v * v);
-        return 0.75f * (1 - smooth(0.25f, 1.0f, d));
+        return 0.75f * (1 - smoothstep(0.25f, 1.0f, d));
     });
-    texDot_ = makeTexture(128, [](float u, float v) {
+    texDot_ = makeAlphaTexture(128, [](float u, float v) {
         float d = std::sqrt(u * u + v * v);
-        return 1 - smooth(0.88f, 1.0f, d);
+        return 1 - smoothstep(0.88f, 1.0f, d);
     });
-    texRing_ = makeTexture(128, [](float u, float v) {
+    texRing_ = makeAlphaTexture(128, [](float u, float v) {
         float d = std::sqrt(u * u + v * v);
-        return smooth(0.68f, 0.76f, d) * (1 - smooth(0.9f, 0.98f, d));
+        return smoothstep(0.68f, 0.76f, d) * (1 - smoothstep(0.9f, 0.98f, d));
     });
-    texGlow_ = makeTexture(128, [](float u, float v) {
+    texGlow_ = makeAlphaTexture(128, [](float u, float v) {
         float d = std::max(std::fabs(u), std::fabs(v));
-        return 0.35f + 0.65f * smooth(0.7f, 0.98f, d);
+        return 0.35f + 0.65f * smoothstep(0.7f, 0.98f, d);
     });
 
-    cam_.up = {0, 1, 0};
-    cam_.fovy = 40;
-    cam_.projection = CAMERA_PERSPECTIVE;
     update(0, false);
     return ok;
 }
@@ -241,81 +90,20 @@ void Scene::shutdown() {
     UnloadTexture(texDot_);
     UnloadTexture(texRing_);
     UnloadTexture(texGlow_);
-    UnloadShader(shader_);
+    lit_.unload();
 }
 
-void Scene::setViewSide(int color, bool instant) {
-    float want = color == SIDE_WHITE ? 0.0f : PI;
-    // kuerzesten Drehweg waehlen
-    float d = std::remainder(want - yaw_, 2 * PI);
-    targetYaw_ = yaw_ + d;
-    seekYaw_ = true;
-    if (instant) yaw_ = targetYaw_;
-}
+void Scene::setViewSide(int color, bool instant) { cam_.seekYaw(color == SIDE_WHITE ? 0.0f : PI, instant); }
 
 void Scene::resetCamera() {
-    pitch_ = 0.92f;
-    dist_ = 14.5f;
+    cam_.pitch = 0.92f;
+    cam_.dist = 14.5f;
 }
 
-int Scene::facingColor() const { return std::cos(yaw_) >= 0 ? SIDE_WHITE : SIDE_BLACK; }
+int Scene::facingColor() const { return std::cos(cam_.yaw) >= 0 ? SIDE_WHITE : SIDE_BLACK; }
 
 void Scene::update(float dt, bool input) {
-    if (input) {
-        if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT) || IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) {
-            Vector2 d = GetMouseDelta();
-            yaw_ -= d.x * 0.006f;
-            pitch_ += d.y * 0.004f;
-            seekYaw_ = false;
-        }
-        // Touchscreen (Android): Zwei-Finger-Ziehen dreht, Auf-/Zuziehen zoomt.
-        // Ein-Finger-Eingaben laufen ueber die Maus-Emulation (Figuren ziehen).
-        static bool havePrevTouch = false;
-        if (GetTouchPointCount() >= 2) {
-            static Vector2 prevA{}, prevB{};
-            Vector2 a = GetTouchPosition(0), b = GetTouchPosition(1);
-            if (!havePrevTouch) {
-                prevA = a;
-                prevB = b;
-                havePrevTouch = true;
-            } else {
-                Vector2 midPrev = {(prevA.x + prevB.x) * 0.5f, (prevA.y + prevB.y) * 0.5f};
-                Vector2 midNow = {(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f};
-                yaw_ -= (midNow.x - midPrev.x) * 0.008f;
-                pitch_ += (midNow.y - midPrev.y) * 0.006f;
-                float dPrev = Vector2Distance(prevA, prevB), dNow = Vector2Distance(a, b);
-                if (dPrev > 1.0f && dNow > 1.0f) dist_ *= dPrev / dNow;
-                seekYaw_ = false;
-                prevA = a;
-                prevB = b;
-            }
-        } else {
-            havePrevTouch = false;
-        }
-        float rot = (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A) ? 1.f : 0.f) -
-                    (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D) ? 1.f : 0.f);
-        if (rot != 0) { yaw_ += rot * dt * 1.8f; seekYaw_ = false; }
-        float tilt = (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W) ? 1.f : 0.f) -
-                     (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S) ? 1.f : 0.f);
-        pitch_ += tilt * dt * 1.2f;
-        float wheel = GetMouseWheelMove();
-        dist_ *= 1.0f - wheel * 0.08f;
-        if (IsKeyDown(KEY_PAGE_UP)) dist_ *= 1.0f - dt;
-        if (IsKeyDown(KEY_PAGE_DOWN)) dist_ *= 1.0f + dt;
-    }
-    pitch_ = std::clamp(pitch_, 0.2f, 1.5f);
-    dist_ = std::clamp(dist_, 6.5f, 24.0f);
-    if (orbit_) {
-        yaw_ += dt * 0.09f;
-        seekYaw_ = false;
-    } else if (seekYaw_) {
-        yaw_ += (targetYaw_ - yaw_) * std::min(1.0f, dt * 4.0f);
-        if (std::fabs(targetYaw_ - yaw_) < 0.001f) seekYaw_ = false;
-    }
-    cam_.target = {0, -0.3f, 0};
-    cam_.position = {dist_ * std::cos(pitch_) * std::sin(yaw_), dist_ * std::sin(pitch_),
-                     dist_ * std::cos(pitch_) * std::cos(yaw_)};
-
+    cam_.update(dt, input);
     for (auto& a : anims_) a.t += dt;
     anims_.erase(std::remove_if(anims_.begin(), anims_.end(), [](const Anim& a) { return a.t >= a.dur; }),
                  anims_.end());
@@ -344,13 +132,6 @@ void Scene::animateMove(const Position& before, const Move& m, float dur) {
     } else if (before.board[m.to]) {
         fades_.push_back({before.board[m.to], m.to, 0, d * 0.7f});
     }
-}
-
-void Scene::setLit(bool lit, float spec, float shine) {
-    float l = lit ? 1.0f : 0.0f;
-    SetShaderValue(shader_, locLit_, &l, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(shader_, locSpec_, &spec, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(shader_, locShine_, &shine, SHADER_UNIFORM_FLOAT);
 }
 
 Color Scene::pieceColor(int piece, const ChessSettings& s) const {
@@ -396,26 +177,25 @@ void Scene::draw(const Position& pos, const Highlights& h, const ChessSettings& 
         drawn.push_back({pc, p});
     }
 
-    Vector3 vp = cam_.position;
-    SetShaderValue(shader_, locViewPos_, &vp, SHADER_UNIFORM_VEC3);
+    lit_.setViewPos(cam_.cam.position);
 
-    BeginMode3D(cam_);
+    BeginMode3D(cam_.cam);
     rlEnableDepthTest();
 
     // 1. Spiegelbilder unterhalb der Brettebene
     if (s.reflections) {
         rlDisableBackfaceCulling();
-        setLit(true, pt.spec * 0.5f, pt.shininess);
+        lit_.set(true, pt.spec * 0.5f, pt.shininess);
         for (auto& d : drawn) drawPiece(d.piece, d.p, pieceColor(d.piece, s), -1, 1);
         rlEnableBackfaceCulling();
     }
 
     // 2. Rahmen
-    setLit(true, 0.25f, 24);
+    lit_.set(true, 0.25f, 24);
     DrawModel(frame_, {0, 0, 0}, 1, bt.frame);
 
     // 3. Felder (bei Spiegelung leicht durchscheinend)
-    setLit(true, 0.35f, 48);
+    lit_.set(true, 0.35f, 48);
     unsigned char alpha = s.reflections ? (unsigned char)(255 * (1 - bt.reflect)) : 255;
     for (int sq = 0; sq < 64; sq++) {
         Color c = ((fileOf(sq) + rankOf(sq)) & 1) ? bt.light : bt.dark;
@@ -426,7 +206,7 @@ void Scene::draw(const Position& pos, const Highlights& h, const ChessSettings& 
     }
 
     // 4. Markierungen und Schatten (unbeleuchtet, ohne Tiefenschreiben)
-    setLit(false);
+    lit_.set(false);
     rlDisableDepthMask();
     if (h.lastFrom >= 0) drawQuad(h.lastFrom, texGlow_, {255, 230, 90, 90}, 1.0f, 0.004f);
     if (h.lastTo >= 0) drawQuad(h.lastTo, texGlow_, {255, 230, 90, 120}, 1.0f, 0.004f);
@@ -452,7 +232,7 @@ void Scene::draw(const Position& pos, const Highlights& h, const ChessSettings& 
     rlEnableDepthMask();
 
     // 5. Figuren
-    setLit(true, pt.spec, pt.shininess);
+    lit_.set(true, pt.spec, pt.shininess);
     for (auto& d : drawn) drawPiece(d.piece, d.p, pieceColor(d.piece, s), 1, 1);
 
     // 6. geschlagene Figuren versinken und verblassen
@@ -466,10 +246,10 @@ void Scene::draw(const Position& pos, const Highlights& h, const ChessSettings& 
 
     // Koordinaten am Rahmen
     if (s.showCoords) {
-        float side = std::cos(yaw_) >= 0 ? 1.0f : -1.0f;
+        float side = std::cos(cam_.yaw) >= 0 ? 1.0f : -1.0f;
         for (int i = 0; i < 8; i++) {
-            Vector2 a = GetWorldToScreen({i - 3.5f, 0.03f, side * 4.25f}, cam_);
-            Vector2 b = GetWorldToScreen({-side * 4.25f, 0.03f, 3.5f - i}, cam_);
+            Vector2 a = GetWorldToScreen({i - 3.5f, 0.03f, side * 4.25f}, cam_.cam);
+            Vector2 b = GetWorldToScreen({-side * 4.25f, 0.03f, 3.5f - i}, cam_.cam);
             std::string f(1, char('a' + i)), r(1, char('1' + i));
             Vector2 fm = gui::measure(f, 18), rm = gui::measure(r, 18);
             gui::text(f, a.x - fm.x / 2, a.y - fm.y / 2, 18, {235, 225, 205, 210});
@@ -479,7 +259,7 @@ void Scene::draw(const Position& pos, const Highlights& h, const ChessSettings& 
 }
 
 int Scene::pickSquare(Vector2 mouse, const Position& pos) const {
-    Ray ray = GetScreenToWorldRay(mouse, cam_);
+    Ray ray = GetScreenToWorldRay(mouse, cam_.cam);
     float best = 1e9f;
     int bestSq = -1;
     for (int sq = 0; sq < 64; sq++) {

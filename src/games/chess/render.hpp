@@ -5,6 +5,7 @@
 
 #include "chess.hpp"
 #include "raylib.h"
+#include "shell/render3d.hpp"
 
 struct ChessSettings;
 
@@ -39,9 +40,9 @@ public:
 
     void update(float dt, bool cameraInput);
     void setViewSide(int color, bool instant = false);
-    void setOrbit(bool on) { orbit_ = on; }
+    void setOrbit(bool on) { cam_.autoOrbit = on; }
     void resetCamera();
-    void setView(float pitch, float dist) { pitch_ = pitch; dist_ = dist; }
+    void setView(float pitch, float dist) { cam_.pitch = pitch; cam_.dist = dist; }
     int facingColor() const;  // Farbe, deren Grundreihe der Kamera zugewandt ist
 
     // Animation fuer einen Zug; 'before' ist die Stellung vor dem Zug
@@ -58,18 +59,14 @@ private:
     struct Anim { int to, from; float t, dur, lift; };
     struct Fade { int piece, sq; float t, delay; };
 
-    Shader shader_{};
-    int locViewPos_ = -1, locLit_ = -1, locSpec_ = -1, locShine_ = -1, locLightDir_ = -1, locAmbient_ = -1;
+    LitShader lit_;
     Model pieces_[7]{};
     Model frame_{}, square_{}, quad_{};
     Texture2D texShadow_{}, texDot_{}, texRing_{}, texGlow_{};
-    Camera3D cam_{};
-    float yaw_ = 0, pitch_ = 0.92f, dist_ = 14.5f, targetYaw_ = 0;
-    bool seekYaw_ = false, orbit_ = false;
+    OrbitCamera cam_;
     std::vector<Anim> anims_;
     std::vector<Fade> fades_;
 
-    void setLit(bool lit, float spec = 0.3f, float shine = 32.f);
     void drawPiece(int piece, Vector3 pos, Color tint, float scaleY, float alpha);
     void drawQuad(int sq, Texture2D tex, Color c, float size, float y);
     Color pieceColor(int piece, const ChessSettings& s) const;

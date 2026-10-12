@@ -15,7 +15,7 @@ NATIVE=0
 for a in "$@"; do
     case "$a" in
         --native) NATIVE=1 ;;
-        --assets) blender --background --factory-startup --python "$ROOT/blender/make_assets.py" -- "$ROOT" ;;
+        --assets) for s in "$ROOT"/blender/make_*_assets.py; do blender --background --factory-startup --python "$s" -- "$ROOT"; done ;;
         *) echo "Unbekannte Option: $a" >&2; exit 1 ;;
     esac
 done

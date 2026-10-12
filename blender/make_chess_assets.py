@@ -1,6 +1,6 @@
-# Erzeugt alle 3D-Assets fuer chess3d reproduzierbar mit Blender.
+# Erzeugt die 3D-Assets des Schachspiels und das Anwendungs-Icon reproduzierbar mit Blender.
 #
-#   blender --background --factory-startup --python blender/make_assets.py -- <projektverzeichnis>
+#   blender --background --factory-startup --python blender/make_chess_assets.py -- <projektverzeichnis>
 #
 # Ausgabe:
 #   assets/games/chess/models/{pawn,knight,bishop,rook,queen,king,frame}.glb

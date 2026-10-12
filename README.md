@@ -1,6 +1,6 @@
 # Open Boardgames
 
-Native, quelloffene Brettspielsammlung in C++20 mit [raylib](https://www.raylib.com/): eine Anwendung, eine Oberfläche, mehrere Spiele. Die Spiele teilen sich das Dach, nicht die Engine – Ziele und Leitlinien stehen in [`ROADMAP.md`](ROADMAP.md). Erstes Spiel ist **Schach** in 3D; die Oberfläche ist im halbtransparenten Popup-Stil von Neverball gehalten, die Assets entstehen per Skript in Blender.
+Native, quelloffene Brettspielsammlung in C++20 mit [raylib](https://www.raylib.com/): eine Anwendung, eine Oberfläche, mehrere Spiele. Die Spiele teilen sich das Dach, nicht die Engine – Ziele und Leitlinien stehen in [`ROADMAP.md`](ROADMAP.md). Enthalten sind **Schach** und **Mühle**, beide in 3D; die Oberfläche ist im halbtransparenten Popup-Stil von Neverball gehalten, die Assets entstehen per Skript in Blender.
 
 ## Schach
 
@@ -12,13 +12,21 @@ Native, quelloffene Brettspielsammlung in C++20 mit [raylib](https://www.raylib.
 - **Bedienung:** Menüs per Maus und Tastatur, Zugliste mit Figurensymbolen, Zug zurücknehmen, PGN-Export nach `~/.local/share/openboardgames/games/chess/partien/`
 - Einstellungen: `~/.config/openboardgames/settings.ini` (Anwendung) und `~/.config/openboardgames/games/chess/settings.ini` (Schach); vorhandene chess3d-Einstellungen werden beim ersten Start übernommen
 
+## Mühle
+
+- **Spielmodi:** zwei Spieler am selben Rechner oder gegen den Computer (5 Stufen)
+- **Regeln:** Setzen, Ziehen, Springen mit drei Steinen (abschaltbar), Steine in geschlossenen Mühlen sind geschützt; verloren hat, wer weniger als drei Steine hat oder eingeschlossen ist; unentschieden bei dreifacher Stellungswiederholung oder 50 Zügen ohne Mühle
+- **Darstellung:** Brett mit gefrästen Linien, Steinablage im Rahmen, 3 Brett-Designs, Zugliste (`d2`, `d2-d3`, mit Schlag `d2-d3xa1`)
+- Bedienung wie beim Schach: Stein oder Punkt anklicken, Steine auch ziehen; nach einer Mühle den zu nehmenden Stein anklicken
+- **Netzwerkspiel:** Host/Beitreten über TCP wie beim Schach, mit Chat, Remisangebot, Aufgabe und Revanche mit Farbwechsel
+
 ## Bauen
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j4
 ./build/openboardgames
-ctest --test-dir build          # Perft-Tests des Zuggenerators + KI-Tests
+ctest --test-dir build          # Schach: Perft + KI; Mühle: Regeln + KI
 ```
 
 raylib 5.5 wird beim Konfigurieren automatisch heruntergeladen und statisch gelinkt.
@@ -39,10 +47,11 @@ Unter `android/` liegt der bisherige, eigenständige Android-Port des reinen Sch
 
 ## Assets
 
-`blender/make_assets.py` erzeugt alle Figuren (Staunton-Stil), den Brettrahmen und das Icon:
+Alle Modelle entstehen per Skript in Blender, pro Spiel eines:
 
 ```sh
-blender --background --factory-startup --python blender/make_assets.py -- .
+blender --background --factory-startup --python blender/make_chess_assets.py -- .   # Figuren (Staunton-Stil), Brettrahmen, Icon
+blender --background --factory-startup --python blender/make_mill_assets.py -- .    # Stein, Brett mit Fräsungen, Einlage, Rahmen mit Ablage
 ```
 
 Der Font ist DejaVu Sans Bold (siehe `assets/fonts/DejaVu-LICENSE.txt`).
@@ -60,9 +69,9 @@ Der Font ist DejaVu Sans Bold (siehe `assets/fonts/DejaVu-LICENSE.txt`).
 | Enter, T | Chat (Netzwerk) |
 | Esc | Menü |
 
-## Netzwerkprotokoll (Schach)
+## Netzwerkprotokoll
 
-Zeilenbasiert über TCP, Standard-Port 5555. Die Beschreibung steht in `src/games/chess/protocol.hpp`; alle Clients müssen dieselbe Protokollversion sprechen. Empfangene Züge werden immer auf Legalität geprüft.
+Zeilenbasiert über TCP, Standard-Port 5555 für die ganze Sammlung. Jedes Spiel hat sein eigenes Protokoll: `src/games/chess/protocol.hpp` (unverändert Version 1, kompatibel zu chess3d-Clients) und `src/games/mill/protocol.hpp`. Spiel und Version stehen im Handshake; verbinden sich zwei verschiedene Spiele oder Versionen, lehnt der Host mit einer Meldung ab. Empfangene Züge werden immer auf Legalität geprüft.
 
 ## Projektstruktur
 
@@ -72,6 +81,7 @@ src/shell/                Anwendung: Fenster, Spielauswahl, Einstellungen, Dialo
   game_module.hpp         Vertrag zwischen Anwendung und Spiel (Lebenszyklus, Einstellungsreiter)
   shell.*                 Hauptschleife, Spielauswahl, Dienste für Spiele
   gui.*                   Neverball-artige Sofortmodus-GUI
+  render3d.*              beleuchteter Shader, Orbit-Kamera, Markierungs-Texturen für 3D-Spiele
   audio.*  net.*  ini.*   Klangeffekte, TCP-Transport (zeilenbasiert), key=value-Dateien
   platform.*              Orte für Assets, Einstellungen, Daten (pro Plattform eine platform_*.cpp)
 src/games/games.cpp       Liste der Spiele
@@ -81,10 +91,15 @@ src/games/chess/          Schach, in sich abgeschlossen
   render.*                3D-Szene, Shader, Spiegelungen, Animationen, Kamera
   module.*                Bildschirme, Spielablauf, HUD, Netzwerkpartie
   protocol.hpp            Netzwerkprotokoll
+src/games/mill/           Mühle, in sich abgeschlossen
+  mill.*                  Brett, Zugregeln, Spielverlauf, Notation
+  ai.*                    Alpha-Beta-Suche im Hintergrund-Thread
+  view.*                  3D-Brett, Steine, Ablage, Markierungen, Animationen
+  module.*                Bildschirme, Spielablauf, HUD
 assets/fonts, icon.png    Anwendung
-assets/games/chess/       Modelle des Schachspiels
+assets/games/<id>/        Modelle des jeweiligen Spiels
 ```
 
-Ein neues Spiel ist ein Verzeichnis unter `src/games/<id>/` mit einer `GameModule`-Klasse, einem Eintrag in `src/games/games.cpp` und seinen Quellen in `CMakeLists.txt`. Wie es intern aufgebaut ist, entscheidet das Spiel.
+Ein neues Spiel ist ein Asset-Skript unter `blender/`, ein Verzeichnis unter `src/games/<id>/` mit einer `GameModule`-Klasse, einem Eintrag in `src/games/games.cpp` und seinen Quellen in `CMakeLists.txt`. Wie es intern aufgebaut ist, entscheidet das Spiel.
 
-Entwicklerhilfe: `openboardgames [--game chess] [--scene <newgame|game|pause|mate|promo|closeup|black|settings|network|host|join|help>] --shot bild.png [--frames N]` rendert eine Szene im versteckten Fenster und speichert einen Screenshot. `--game <id>` allein startet direkt im Spiel.
+Entwicklerhilfe: `openboardgames [--game <chess|mill>] [--scene <name>] --shot bild.png [--frames N]` rendert eine Szene im versteckten Fenster und speichert einen Screenshot (Szenen: Schach `newgame game pause mate promo closeup black network host join help`, Mühle `newgame game pause mill moving closeup network host join help`, überall `settings`). `--game <id>` allein startet direkt im Spiel.

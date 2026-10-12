@@ -1,5 +1,6 @@
 // Schachmodul: Bildschirme, Spielablauf, HUD, Netzwerk- und KI-Anbindung.
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <cmath>
 #include <ctime>
@@ -550,12 +551,14 @@ void ChessModule::handleNetLine(const std::string& line) {
     };
 
     if (screen == Screen::Hosting && cmd == "HELLO") {
-        int ver = 0;
-        in >> ver;
+        // Schach sendet nur die Versionszahl; andere Spiele der Sammlung "<spiel>/<version>"
+        std::string tag;
+        in >> tag;
         std::string name = rest();
-        if (ver != PROTOCOL_VERSION) {
-            conn.send("ERROR Inkompatible Version");
-            netLost("Gegner nutzt eine inkompatible Version");
+        bool numeric = !tag.empty() && std::all_of(tag.begin(), tag.end(), [](unsigned char c) { return std::isdigit(c); });
+        if (!numeric || std::atoi(tag.c_str()) != PROTOCOL_VERSION) {
+            conn.send(numeric ? "ERROR Inkompatible Version" : "ERROR Hier wird Schach gespielt");
+            netLost(numeric ? "Gegner nutzt eine inkompatible Version" : "Der Gegner wollte ein anderes Spiel spielen");
             return;
         }
         int hostColor = cfg.colorChoice == 2 ? int(std::random_device{}() & 1) : cfg.colorChoice;

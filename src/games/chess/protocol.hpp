@@ -8,6 +8,10 @@
 //   RESIGN | DRAW_OFFER | DRAW_ACCEPT | DRAW_DECLINE
 //   TIMEOUT <w|b> | REMATCH | CHAT <text> | PING | BYE
 //
+// Das Versionsfeld ist bei Schach eine blosse Zahl (kompatibel zu chess3d-Clients).
+// Andere Spiele der Sammlung senden dort "<spiel>/<version>" (z.B. "mill/1"); der
+// Host weist sie mit "ERROR Hier wird Schach gespielt" ab.
+//
 // Alle Clients (Desktop, Android) muessen dieselbe Version sprechen; bei
 // inkompatiblen Aenderungen PROTOCOL_VERSION erhoehen.
 
