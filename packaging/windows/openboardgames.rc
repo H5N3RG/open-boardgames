@@ -1,0 +1,3 @@
+// Ressourcen der Windows-exe: Symbol und Manifest
+1 ICON "openboardgames.ico"
+1 24 "openboardgames.manifest"

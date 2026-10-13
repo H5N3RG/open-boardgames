@@ -96,7 +96,9 @@ void Shell::closeGame() {
 }
 
 void Shell::run() {
+#ifdef SIGPIPE  // Windows kennt das Signal nicht
     std::signal(SIGPIPE, SIG_IGN);
+#endif
     cfg_.load();
     assetRoot_ = platform::assetDir();
     initWindow();

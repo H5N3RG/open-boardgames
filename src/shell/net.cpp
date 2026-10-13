@@ -1,9 +1,19 @@
 #include "net.hpp"
 
-#include <arpa/inet.h>
-#include <cerrno>
 #include <chrono>
 #include <cstring>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <iphlpapi.h>
+#else
+#include <arpa/inet.h>
+#include <cerrno>
 #include <fcntl.h>
 #include <ifaddrs.h>
 #include <net/if.h>
@@ -13,6 +23,7 @@
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
 
 namespace net {
 
@@ -21,10 +32,79 @@ double now() {
     using namespace std::chrono;
     return duration<double>(steady_clock::now().time_since_epoch()).count();
 }
+
+// ---- Unterschiede zwischen Winsock und BSD-Sockets
+//
+// Ein Socket bleibt ueberall ein int: Windows vergibt Kennungen, die in 32 Bit
+// passen, und INVALID_SOCKET wird dabei zu -1.
+#ifdef _WIN32
+const int NO_SIGNAL = 0;  // Windows kennt kein SIGPIPE
+
+void startup() {
+    static const bool once = [] {
+        WSADATA data;
+        return WSAStartup(MAKEWORD(2, 2), &data) == 0;
+    }();
+    (void)once;
+}
+int lastError() { return WSAGetLastError(); }
+bool wouldBlock(int e) { return e == WSAEWOULDBLOCK; }
+bool connecting(int e) { return e == WSAEWOULDBLOCK; }
+void closeSocket(int fd) { closesocket(SOCKET(fd)); }
+void setNonBlocking(int fd) {
+    u_long on = 1;
+    ioctlsocket(SOCKET(fd), FIONBIO, &on);
+}
+std::string errorText(int e) {
+    wchar_t wide[256];
+    DWORD n = FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, DWORD(e), 0, wide,
+                             DWORD(sizeof wide / sizeof *wide), nullptr);
+    while (n > 0 && (wide[n - 1] == L'\r' || wide[n - 1] == L'\n' || wide[n - 1] == L' ')) n--;
+    char utf8[768];
+    int len = n ? WideCharToMultiByte(CP_UTF8, 0, wide, int(n), utf8, int(sizeof utf8), nullptr, nullptr) : 0;
+    return len > 0 ? std::string(utf8, size_t(len)) : "Fehler " + std::to_string(e);
+}
+std::string resolveError(int rc) { return errorText(rc); }
+// Nur ein Programm je Port; SO_REUSEADDR liesse unter Windows ein zweites zu
+void claimPort(int fd) {
+    int one = 1;
+    setsockopt(SOCKET(fd), SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char*)&one, sizeof one);
+}
+// Ist ein nicht-blockierendes connect entschieden? Einen Fehlschlag meldet
+// Windows als Ausnahme, nicht als Schreibbereitschaft.
+bool connectSettled(int fd) {
+    fd_set writable, failed;
+    FD_ZERO(&writable);
+    FD_ZERO(&failed);
+    FD_SET(SOCKET(fd), &writable);
+    FD_SET(SOCKET(fd), &failed);
+    timeval none{0, 0};
+    return select(0, nullptr, &writable, &failed, &none) > 0;
+}
+#else
+const int NO_SIGNAL = MSG_NOSIGNAL;
+
+void startup() {}
+int lastError() { return errno; }
+bool wouldBlock(int e) { return e == EAGAIN || e == EWOULDBLOCK || e == EINTR; }
+bool connecting(int e) { return e == EINPROGRESS; }
+void closeSocket(int fd) { ::close(fd); }
 void setNonBlocking(int fd) { fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK); }
+std::string errorText(int e) { return std::strerror(e); }
+std::string resolveError(int rc) { return gai_strerror(rc); }
+void claimPort(int fd) {
+    int one = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+}
+bool connectSettled(int fd) {
+    pollfd p{fd, POLLOUT, 0};
+    return ::poll(&p, 1, 0) > 0;
+}
+#endif
+
 void setNoDelay(int fd) {
     int one = 1;
-    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (const char*)&one, sizeof one);
 }
 std::string addrToString(const sockaddr* sa) {
     char buf[INET6_ADDRSTRLEN] = "?";
@@ -43,8 +123,8 @@ std::string addrToString(const sockaddr* sa) {
 
 void Connection::fail(const std::string& msg) {
     error_ = msg;
-    if (fd_ >= 0) ::close(fd_);
-    if (listenFd_ >= 0) ::close(listenFd_);
+    if (fd_ >= 0) closeSocket(fd_);
+    if (listenFd_ >= 0) closeSocket(listenFd_);
     fd_ = listenFd_ = -1;
     state_ = State::Failed;
 }
@@ -52,16 +132,17 @@ void Connection::fail(const std::string& msg) {
 bool Connection::host(int port) {
     close();
     error_.clear();
+    startup();
     // Dual-Stack-Socket: nimmt IPv6 und IPv4 an
-    int fd = socket(AF_INET6, SOCK_STREAM, 0);
+    int fd = int(socket(AF_INET6, SOCK_STREAM, 0));
     bool v6 = fd >= 0;
-    if (!v6) fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) { fail(std::string("socket: ") + std::strerror(errno)); return false; }
-    int one = 1, zero = 0;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    if (!v6) fd = int(socket(AF_INET, SOCK_STREAM, 0));
+    if (fd < 0) { fail("socket: " + errorText(lastError())); return false; }
+    int zero = 0;
+    claimPort(fd);
     int rc;
     if (v6) {
-        setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &zero, sizeof zero);
+        setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, (const char*)&zero, sizeof zero);
         sockaddr_in6 a{};
         a.sin6_family = AF_INET6;
         a.sin6_addr = in6addr_any;
@@ -75,8 +156,8 @@ bool Connection::host(int port) {
         rc = bind(fd, (sockaddr*)&a, sizeof a);
     }
     if (rc < 0 || listen(fd, 1) < 0) {
-        std::string e = std::strerror(errno);
-        ::close(fd);
+        std::string e = errorText(lastError());
+        closeSocket(fd);
         fail("Port " + std::to_string(port) + " nicht verfügbar: " + e);
         return false;
     }
@@ -89,28 +170,31 @@ bool Connection::host(int port) {
 bool Connection::connect(const std::string& host, int port) {
     close();
     error_.clear();
+    startup();
     addrinfo hints{}, *res = nullptr;
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     std::string ps = std::to_string(port);
     int rc = getaddrinfo(host.c_str(), ps.c_str(), &hints, &res);
     if (rc != 0 || !res) {
-        fail("Adresse unbekannt: " + std::string(gai_strerror(rc)));
+        fail("Adresse unbekannt: " + resolveError(rc));
         return false;
     }
-    int fd = socket(res->ai_family, SOCK_STREAM, 0);
+    int fd = int(socket(res->ai_family, SOCK_STREAM, 0));
     if (fd < 0) {
+        int e = lastError();
         freeaddrinfo(res);
-        fail(std::string("socket: ") + std::strerror(errno));
+        fail("socket: " + errorText(e));
         return false;
     }
     setNonBlocking(fd);
-    rc = ::connect(fd, res->ai_addr, res->ai_addrlen);
+    rc = ::connect(fd, res->ai_addr, socklen_t(res->ai_addrlen));
+    int err = rc < 0 ? lastError() : 0;
     peer_ = addrToString(res->ai_addr);
     freeaddrinfo(res);
-    if (rc < 0 && errno != EINPROGRESS) {
-        std::string e = std::strerror(errno);
-        ::close(fd);
+    if (rc < 0 && !connecting(err)) {
+        std::string e = errorText(err);
+        closeSocket(fd);
         fail("Verbindung fehlgeschlagen: " + e);
         return false;
     }
@@ -125,13 +209,13 @@ void Connection::poll() {
     if (state_ == State::Listening) {
         sockaddr_storage ss{};
         socklen_t len = sizeof ss;
-        int c = accept(listenFd_, (sockaddr*)&ss, &len);
+        int c = int(accept(listenFd_, (sockaddr*)&ss, &len));
         if (c >= 0) {
             setNonBlocking(c);
             setNoDelay(c);
             fd_ = c;
             peer_ = addrToString((sockaddr*)&ss);
-            ::close(listenFd_);
+            closeSocket(listenFd_);
             listenFd_ = -1;
             state_ = State::Connected;
             lastRecv_ = now();
@@ -139,12 +223,11 @@ void Connection::poll() {
         return;
     }
     if (state_ == State::Connecting) {
-        pollfd p{fd_, POLLOUT, 0};
-        if (::poll(&p, 1, 0) > 0) {
+        if (connectSettled(fd_)) {
             int err = 0;
             socklen_t len = sizeof err;
-            getsockopt(fd_, SOL_SOCKET, SO_ERROR, &err, &len);
-            if (err) { fail("Verbindung fehlgeschlagen: " + std::string(std::strerror(err))); return; }
+            getsockopt(fd_, SOL_SOCKET, SO_ERROR, (char*)&err, &len);
+            if (err) { fail("Verbindung fehlgeschlagen: " + errorText(err)); return; }
             state_ = State::Connected;
             lastRecv_ = now();
         }
@@ -154,20 +237,19 @@ void Connection::poll() {
     flush();
     char buf[4096];
     for (;;) {
-        ssize_t n = recv(fd_, buf, sizeof buf, 0);
+        int n = int(recv(fd_, buf, sizeof buf, 0));
         if (n > 0) {
             inbuf_.append(buf, size_t(n));
             lastRecv_ = now();
             if (inbuf_.size() > 1 << 20) { fail("Protokollfehler"); return; }
         } else if (n == 0) {
-            ::close(fd_);
+            closeSocket(fd_);
             fd_ = -1;
             state_ = State::Closed;
             error_ = "Gegner hat die Verbindung getrennt";
             break;
         } else {
-            if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
-                fail("Verbindung verloren: " + std::string(std::strerror(errno)));
+            if (int e = lastError(); !wouldBlock(e)) fail("Verbindung verloren: " + errorText(e));
             break;
         }
     }
@@ -182,12 +264,11 @@ void Connection::poll() {
 
 void Connection::flush() {
     while (!outbuf_.empty() && fd_ >= 0) {
-        ssize_t n = ::send(fd_, outbuf_.data(), outbuf_.size(), MSG_NOSIGNAL);
+        int n = int(::send(fd_, outbuf_.data(), int(outbuf_.size()), NO_SIGNAL));
         if (n > 0) {
             outbuf_.erase(0, size_t(n));
         } else {
-            if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
-                fail("Senden fehlgeschlagen: " + std::string(std::strerror(errno)));
+            if (int e = lastError(); n < 0 && !wouldBlock(e)) fail("Senden fehlgeschlagen: " + errorText(e));
             break;
         }
     }
@@ -212,8 +293,8 @@ void Connection::close() {
         outbuf_ += "BYE\n";
         flush();
     }
-    if (fd_ >= 0) ::close(fd_);
-    if (listenFd_ >= 0) ::close(listenFd_);
+    if (fd_ >= 0) closeSocket(fd_);
+    if (listenFd_ >= 0) closeSocket(listenFd_);
     fd_ = listenFd_ = -1;
     inbuf_.clear();
     outbuf_.clear();
@@ -225,6 +306,22 @@ double Connection::secondsSinceReceive() const { return now() - lastRecv_; }
 
 std::vector<std::string> Connection::localAddresses() {
     std::vector<std::string> out;
+    startup();
+#ifdef _WIN32
+    std::vector<char> buf(16 * 1024);
+    ULONG size = ULONG(buf.size());
+    const ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    ULONG rc = GetAdaptersAddresses(AF_INET, flags, nullptr, (IP_ADAPTER_ADDRESSES*)buf.data(), &size);
+    if (rc == ERROR_BUFFER_OVERFLOW) {
+        buf.resize(size);
+        rc = GetAdaptersAddresses(AF_INET, flags, nullptr, (IP_ADAPTER_ADDRESSES*)buf.data(), &size);
+    }
+    if (rc != NO_ERROR) return out;
+    for (auto* a = (IP_ADAPTER_ADDRESSES*)buf.data(); a; a = a->Next) {
+        if (a->OperStatus != IfOperStatusUp || a->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+        for (auto* u = a->FirstUnicastAddress; u; u = u->Next) out.push_back(addrToString(u->Address.lpSockaddr));
+    }
+#else
     ifaddrs* ifa = nullptr;
     if (getifaddrs(&ifa) != 0) return out;
     for (ifaddrs* i = ifa; i; i = i->ifa_next) {
@@ -233,6 +330,7 @@ std::vector<std::string> Connection::localAddresses() {
         out.push_back(addrToString(i->ifa_addr));
     }
     freeifaddrs(ifa);
+#endif
     return out;
 }
 

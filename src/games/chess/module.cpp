@@ -457,9 +457,10 @@ void ChessModule::savePgn() {
     char name[64];
     std::time_t now = std::time(nullptr);
     std::strftime(name, sizeof name, "partie-%Y%m%d-%H%M%S.pgn", std::localtime(&now));
-    std::ofstream o(dir / name);
+    fs::path file = (dir / name).make_preferred();  // Trennzeichen der Plattform, der Pfad wird angezeigt
+    std::ofstream o(file);
     o << game.pgn(names[SIDE_WHITE], names[SIDE_BLACK]);
-    if (o) toast("Gespeichert: " + (dir / name).string(), gui::col::GOOD);
+    if (o) toast("Gespeichert: " + file.string(), gui::col::GOOD);
     else toast("Speichern fehlgeschlagen", gui::col::WARN);
 }
 

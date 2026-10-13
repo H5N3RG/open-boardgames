@@ -57,6 +57,20 @@ packaging/build_appimage.sh --assets   # vorher Modelle und Icon mit Blender neu
 
 Ergebnis: `dist/OpenBoardgames-x86_64.AppImage`
 
+## Windows
+
+Die Windows-Fassung entsteht unter Linux aus denselben Quellen, übersetzt mit MinGW-w64 (64 Bit, ab Windows 10):
+
+```sh
+packaging/build_windows.sh             # baut im Ubuntu-24.04-Container (podman/docker)
+packaging/build_windows.sh --native    # ohne Container, mit dem MinGW-w64 des Hosts
+packaging/build_windows.sh --icon      # vorher das Symbol aus assets/icon.png neu erzeugen
+```
+
+Ergebnis: `dist/OpenBoardgames-windows-x86_64.zip` mit einem Ordner aus `OpenBoardgames.exe` und `assets/`. Er läuft ohne Installation von jedem Ort; die exe braucht keine weiteren DLLs.
+
+Was Windows eigen ist, steckt in `src/shell/platform_windows.cpp` und `packaging/windows/`: Einstellungen liegen unter `%APPDATA%\Open Boardgames`, gespeicherte Partien unter `Gespeicherte Spiele\Open Boardgames`. Bedienung und Aussehen entsprechen der Linux-Fassung.
+
 ## Android
 
 Die Android-App wird aus denselben Quellen (`src/`) und Daten (`assets/`) gebaut wie die Desktop-Fassung; unter `android/` liegt nur die Verpackung (Gradle-Projekt, Manifest, Activity, Icon). Was sich unterscheidet, steckt in der Plattformschicht (`src/shell/platform_android.cpp`): Bedienung per Touch mit eigenen Schaltflächen, Hoch- und Querformat, Texteingabe über die Bildschirmtastatur, Netzwerkpartien überstehen den Wechsel in eine andere App.

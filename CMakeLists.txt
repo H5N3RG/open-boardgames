@@ -45,6 +45,8 @@ set(SHELL_SOURCES
   src/shell/settings.cpp)
 if(ANDROID)
   list(APPEND SHELL_SOURCES src/shell/platform_android.cpp)
+elseif(WIN32)
+  list(APPEND SHELL_SOURCES src/shell/platform_windows.cpp)
 else()
   list(APPEND SHELL_SOURCES src/shell/platform_linux.cpp)
 endif()
@@ -95,6 +97,17 @@ if(ANDROID)
   # Einstiegspunkt aus raylibs statischem Glue behalten, sonst verwirft ihn der
   # Linker und die App stuerzt beim Start ab
   target_link_options(openboardgames PRIVATE -uANativeActivity_onCreate)
+elseif(WIN32)
+  # Fensteranwendung ohne Konsole; gebaut wird mit MinGW, siehe packaging/build_windows.sh
+  enable_language(RC)
+  add_executable(openboardgames WIN32 ${APP_SOURCES} packaging/windows/openboardgames.rc)
+  set_target_properties(openboardgames PROPERTIES OUTPUT_NAME OpenBoardgames)
+  target_include_directories(openboardgames PRIVATE packaging/windows)  # Symbol und Manifest fuer windres
+  target_link_libraries(openboardgames PRIVATE raylib Threads::Threads ws2_32 iphlpapi shell32 ole32 uuid)
+  # Eine exe ohne Begleit-DLLs: Laufzeitbibliotheken statisch einbinden
+  target_link_options(openboardgames PRIVATE -static)
+  install(TARGETS openboardgames RUNTIME DESTINATION .)
+  install(DIRECTORY assets DESTINATION .)
 else()
   add_executable(openboardgames ${APP_SOURCES})
   target_link_libraries(openboardgames PRIVATE raylib Threads::Threads)
@@ -105,9 +118,10 @@ else()
 endif()
 target_include_directories(openboardgames PRIVATE src)
 target_compile_definitions(openboardgames PRIVATE OBG_VERSION="${PROJECT_VERSION}")
-target_compile_options(openboardgames PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_compile_options(openboardgames PRIVATE
+  $<$<COMPILE_LANGUAGE:C,CXX>:-Wall;-Wextra;-Wno-missing-field-initializers>)
 
-if(ANDROID)
+if(ANDROID OR CMAKE_CROSSCOMPILING)
   return()  # die Tests laufen auf dem Entwicklungsrechner
 endif()
 
