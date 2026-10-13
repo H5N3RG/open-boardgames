@@ -15,6 +15,7 @@
 #include "shell/gui.hpp"
 #include "shell/hud.hpp"
 #include "shell/lobby.hpp"
+#include "shell/platform.hpp"
 #include "shell/shell.hpp"
 #include "view.hpp"
 
@@ -500,11 +501,16 @@ void MillModule::runMenus() {
                 .label("wird genommen (aus einer Mühle nur, wenn es keinen anderen gibt)", gui::col::TEXT, 20)
                 .label("Springen: mit nur noch drei Steinen auf jeden freien Punkt", gui::col::TEXT, 20)
                 .label("Verloren hat, wer weniger als drei Steine hat oder nicht ziehen kann", gui::col::TEXT, 20)
-                .space(6)
-                .label("Linksklick: Punkt oder Stein wählen, Stein auch ziehen", gui::col::DIM, 18)
-                .label("Rechte Maustaste, Pfeiltasten, WASD: Kamera    Mausrad: Zoom", gui::col::DIM, 18)
-                .label("F: Brett drehen    C: Kamera zurück    M: Zugliste    U: Zug zurück", gui::col::DIM, 18)
-                .space(8)
+                .space(6);
+            if (platform::touch()) {
+                m.label("Punkt oder Stein antippen, Stein auch ziehen", gui::col::DIM, 18);
+                hud::touchHelp(m);
+            } else {
+                m.label("Linksklick: Punkt oder Stein wählen, Stein auch ziehen", gui::col::DIM, 18)
+                    .label("Rechte Maustaste, Pfeiltasten, WASD: Kamera    Mausrad: Zoom", gui::col::DIM, 18)
+                    .label("F: Brett drehen    C: Kamera zurück    M: Zugliste    U: Zug zurück", gui::col::DIM, 18);
+            }
+            m.space(8)
                 .button(B_BACK, "Zurück")
                 .width(760);
             int r = m.run();
@@ -769,7 +775,15 @@ void MillModule::drawHud() {
 
     std::string hint = "Esc: Menü   ·   Rechte Maustaste: Kamera";
     if (mode == Mode::Network) hint += "   ·   Enter: Chat";
-    hud::hint(hint);
+    hud::Action tap = hud::controls(hint, mode == Mode::Network);
+    if (popup == Popup::None && !blocked()) {
+        if (tap == hud::Action::Menu) {
+            popup = game.over() ? Popup::GameOver : Popup::Pause;
+        } else if (tap == hud::Action::Chat) {
+            popup = Popup::Chat;
+            chatText.clear();
+        }
+    }
 }
 
 void MillModule::debugScene(const std::string& s) {

@@ -15,6 +15,7 @@
 #include "shell/gui.hpp"
 #include "shell/hud.hpp"
 #include "shell/lobby.hpp"
+#include "shell/platform.hpp"
 #include "shell/shell.hpp"
 #include "view.hpp"
 
@@ -570,12 +571,18 @@ void CheckersModule::runMenus() {
                 .label("Auf der letzten Reihe wird der Stein zur Dame, der Zug endet dort", gui::col::TEXT, 20)
                 .label("Die Dame zieht und schlägt diagonal beliebig weit", gui::col::TEXT, 20)
                 .label("Verloren hat, wer keinen Zug mehr hat", gui::col::TEXT, 20)
-                .space(6)
-                .label("Linksklick: Stein wählen, dann Zielfeld – oder Stein ziehen", gui::col::DIM, 18)
-                .label("Mehrfachschlag mit Auswahl: die Landefelder nacheinander anklicken", gui::col::DIM, 18)
-                .label("Rechte Maustaste, Pfeiltasten, WASD: Kamera    Mausrad: Zoom", gui::col::DIM, 18)
-                .label("F: Brett drehen    C: Kamera zurück    M: Zugliste    U: Zug zurück", gui::col::DIM, 18)
-                .space(8)
+                .space(6);
+            if (platform::touch()) {
+                m.label("Stein antippen, dann Zielfeld – oder Stein ziehen", gui::col::DIM, 18)
+                    .label("Mehrfachschlag mit Auswahl: die Landefelder nacheinander antippen", gui::col::DIM, 18);
+                hud::touchHelp(m);
+            } else {
+                m.label("Linksklick: Stein wählen, dann Zielfeld – oder Stein ziehen", gui::col::DIM, 18)
+                    .label("Mehrfachschlag mit Auswahl: die Landefelder nacheinander anklicken", gui::col::DIM, 18)
+                    .label("Rechte Maustaste, Pfeiltasten, WASD: Kamera    Mausrad: Zoom", gui::col::DIM, 18)
+                    .label("F: Brett drehen    C: Kamera zurück    M: Zugliste    U: Zug zurück", gui::col::DIM, 18);
+            }
+            m.space(8)
                 .button(B_BACK, "Zurück")
                 .width(780);
             int r = m.run();
@@ -735,7 +742,15 @@ void CheckersModule::drawHud() {
 
     std::string hint = "Esc: Menü   ·   Rechte Maustaste: Kamera";
     if (mode == Mode::Network) hint += "   ·   Enter: Chat";
-    hud::hint(hint);
+    hud::Action tap = hud::controls(hint, mode == Mode::Network);
+    if (popup == Popup::None && !blocked()) {
+        if (tap == hud::Action::Menu) {
+            popup = game.over() ? Popup::GameOver : Popup::Pause;
+        } else if (tap == hud::Action::Chat) {
+            popup = Popup::Chat;
+            chatText.clear();
+        }
+    }
 }
 
 void CheckersModule::debugScene(const std::string& s) {

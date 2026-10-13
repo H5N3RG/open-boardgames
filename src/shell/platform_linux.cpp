@@ -45,6 +45,34 @@ std::string legacySettingsFile() {
     return !f.empty() && fs::exists(f) ? f : "";
 }
 
+// Zum Ausprobieren der Touch-Oberflaeche am Schreibtisch: OBG_TOUCH=1, dazu
+// bei Bedarf OBG_DENSITY (Bildpunkte je dp, Vorgabe 1).
+bool touch() {
+    static const bool on = [] {
+        const char* e = std::getenv("OBG_TOUCH");
+        return e && *e && *e != '0';
+    }();
+    return on;
+}
+
+float density() {
+    static const float d = [] {
+        const char* e = std::getenv("OBG_DENSITY");
+        return e ? float(std::atof(e)) : 1.0f;
+    }();
+    return touch() ? d : 0.0f;
+}
+
+bool windowed() { return true; }
+
+bool textInput(const std::string&, std::string&, int, bool, const std::string&) { return false; }
+bool textInputDone() { return false; }
+void endTextInput() {}
+
+void frame() {}
+void holdConnection(std::function<void()>) {}
+void shutdown() {}
+
 std::string join(const std::string& dir, const std::string& rest) {
     return dir.empty() ? rest : dir + "/" + rest;
 }

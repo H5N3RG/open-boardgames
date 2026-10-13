@@ -21,6 +21,7 @@
 #include "shell/gui.hpp"
 #include "shell/hud.hpp"
 #include "shell/lobby.hpp"
+#include "shell/platform.hpp"
 #include "shell/shell.hpp"
 
 using namespace chess;
@@ -672,15 +673,21 @@ void ChessModule::runMenus() {
             break;
         case Screen::Help: {
             Menu m("help");
-            m.title("Steuerung")
-                .label("Linksklick: Figur wählen, dann Zielfeld klicken", gui::col::TEXT, 20)
-                .label("…oder Figur mit gedrückter Maustaste ziehen", gui::col::TEXT, 20)
-                .label("Rechte/mittlere Maustaste, Pfeiltasten, WASD: Kamera drehen", gui::col::TEXT, 20)
-                .label("Mausrad / Bild↑↓: Zoomen    C: Kamera zurücksetzen", gui::col::TEXT, 20)
-                .label("F: Brett drehen    M: Zugliste ein/aus", gui::col::TEXT, 20)
-                .label("U oder Strg+Z: Zug zurücknehmen (lokal & gegen Computer)", gui::col::TEXT, 20)
-                .label("Enter / T: Chat im Netzwerkspiel    Esc: Menü", gui::col::TEXT, 20)
-                .space(6)
+            m.title("Steuerung");
+            if (platform::touch()) {
+                m.label("Figur antippen, dann das Zielfeld – oder die Figur ziehen", gui::col::TEXT, 20)
+                    .label("Zug zurücknehmen und Brett drehen: im Menü", gui::col::TEXT, 20);
+                hud::touchHelp(m);
+            } else {
+                m.label("Linksklick: Figur wählen, dann Zielfeld klicken", gui::col::TEXT, 20)
+                    .label("…oder Figur mit gedrückter Maustaste ziehen", gui::col::TEXT, 20)
+                    .label("Rechte/mittlere Maustaste, Pfeiltasten, WASD: Kamera drehen", gui::col::TEXT, 20)
+                    .label("Mausrad / Bild↑↓: Zoomen    C: Kamera zurücksetzen", gui::col::TEXT, 20)
+                    .label("F: Brett drehen    M: Zugliste ein/aus", gui::col::TEXT, 20)
+                    .label("U oder Strg+Z: Zug zurücknehmen (lokal & gegen Computer)", gui::col::TEXT, 20)
+                    .label("Enter / T: Chat im Netzwerkspiel    Esc: Menü", gui::col::TEXT, 20);
+            }
+            m.space(6)
                 .label("Netzwerk: Ein Spieler eröffnet (Host), der andere verbindet sich", gui::col::DIM, 18)
                 .label("mit dessen IP-Adresse. Standard-Port ist 5555 (TCP).", gui::col::DIM, 18)
                 .space(8)
@@ -877,7 +884,15 @@ void ChessModule::drawHud() {
 
     std::string hint = "Esc: Menü   ·   Rechte Maustaste: Kamera";
     if (mode == Mode::Network) hint += "   ·   Enter: Chat";
-    hud::hint(hint);
+    hud::Action tap = hud::controls(hint, mode == Mode::Network);
+    if (popup == Popup::None && !blocked()) {
+        if (tap == hud::Action::Menu) {
+            popup = game.over() ? Popup::GameOver : Popup::Pause;
+        } else if (tap == hud::Action::Chat) {
+            popup = Popup::Chat;
+            chatText.clear();
+        }
+    }
 }
 
 void ChessModule::debugScene(const std::string& s) {

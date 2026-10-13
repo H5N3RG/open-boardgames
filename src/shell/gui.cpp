@@ -6,6 +6,7 @@
 #include <map>
 
 #include "audio.hpp"
+#include "platform.hpp"
 
 namespace gui {
 
@@ -14,6 +15,7 @@ Font font;
 bool fontLoaded = false;
 float panelAlpha = 0.62f;
 float alphaMul = 1.0f;  // Einblendanimation des aktuell gezeichneten Menues
+float fitMul = 1.0f;    // verkleinert ein Menue, das sonst nicht aufs Bild passte
 long frame = 0;
 std::vector<Rectangle> uiRects, uiRectsPrev;
 
@@ -66,7 +68,15 @@ void beginFrame() {
 }
 
 void setPanelAlpha(float a) { panelAlpha = a; }
-float u() { return std::max(0.5f, GetScreenHeight() / 720.0f); }
+float u() {
+    float w = float(GetScreenWidth()), h = float(GetScreenHeight());
+    if (!platform::touch()) return std::max(0.5f, h / 720.0f) * fitMul;
+    // Touchscreen: Groesse nach der Bildschirmdichte, damit Schaltflaechen auf
+    // Telefon und Tablet gleich gut zu treffen sind; die kurze Seite fasst
+    // dabei mindestens 480 und hoechstens 720 Einheiten.
+    float shortSide = std::min(w, h);
+    return std::clamp(platform::density() * 0.85f, shortSide / 720.0f, shortSide / 480.0f) * fitMul;
+}
 
 Vector2 measure(const std::string& s, float size) { return MeasureTextEx(font, s.c_str(), size * u(), 0); }
 
@@ -202,7 +212,7 @@ Menu& Menu::focusOn(int id) {
 }
 
 int Menu::run() {
-    const float U = u();
+    const bool touch = platform::touch();
     MenuState& st = states[key_];
     bool opened = st.lastFrame < frame - 1;
     st.lastFrame = frame;
@@ -210,6 +220,7 @@ int Menu::run() {
         st.openTime = GetTime();
         st.dragging = NONE;
     }
+    if (opened && touch) st.focus = NONE;  // ohne Tastatur gibt es keinen vorgewaehlten Eintrag
     if (forceFocus_ != NONE && opened) st.focus = forceFocus_;
 
     // --- Zeilen bilden
@@ -219,40 +230,52 @@ int Menu::run() {
         else rows.push_back({i});
     }
 
-    // --- Masse bestimmen
-    const float pad = 26 * U, gap = 10 * U, ctrlH = 44 * U;
-    float labelCol = 0, ctrlCol = 230 * U, inner = 0;
-    for (auto& it : items_) {
-        if (it.kind == CHOICE) {
-            for (auto& o : it.opts) ctrlCol = std::max(ctrlCol, measure(o, 22).x + 90 * U);
-        }
-        if (it.kind == CHOICE || it.kind == TOGGLE || it.kind == SLIDER || it.kind == TEXT)
-            labelCol = std::max(labelCol, measure(it.text, 22).x);
-        if (it.kind == TEXT) ctrlCol = std::max(ctrlCol, measure(std::string(std::min(it.maxLen, 22), 'W'), 20).x * 0.75f);
-    }
-    if (labelCol > 0) inner = labelCol + 28 * U + ctrlCol;
+    // --- Masse bestimmen. Passt das Menue nicht aufs Bild (Hochformat, kleines
+    // Fenster), wird es als Ganzes verkleinert und noch einmal vermessen.
+    float U, pad, gap, ctrlH, labelCol, ctrlCol, inner, totalH, panelW;
     std::vector<float> rowH(rows.size());
-    for (size_t r = 0; r < rows.size(); r++) {
-        float w = 0, h = 0;
-        for (int i : rows[r]) {
-            Item& it = items_[i];
-            switch (it.kind) {
-                case TITLE: h = std::max(h, 70 * U); w += measure(it.text, it.size).x + 30 * U; break;
-                case LABEL: h = std::max(h, it.size * 1.4f * U); w += measure(it.text, it.size).x + 10 * U; break;
-                case BUTTON: h = std::max(h, std::max(46.0f, it.size * 1.8f) * U);
-                             w += measure(it.text, it.size).x + 56 * U; break;
-                case SPACE: h = std::max(h, it.size * U); break;
-                default: h = std::max(h, ctrlH + 6 * U);
+    auto layout = [&] {
+        U = u();
+        pad = 26 * U, gap = 10 * U, ctrlH = 44 * U;
+        labelCol = 0, ctrlCol = 230 * U, inner = 0;
+        for (auto& it : items_) {
+            if (it.kind == CHOICE) {
+                for (auto& o : it.opts) ctrlCol = std::max(ctrlCol, measure(o, 22).x + 90 * U);
             }
+            if (it.kind == CHOICE || it.kind == TOGGLE || it.kind == SLIDER || it.kind == TEXT)
+                labelCol = std::max(labelCol, measure(it.text, 22).x);
+            if (it.kind == TEXT) ctrlCol = std::max(ctrlCol, measure(std::string(std::min(it.maxLen, 22), 'W'), 20).x * 0.75f);
         }
-        w += gap * (rows[r].size() - 1);
-        inner = std::max(inner, w);
-        rowH[r] = h;
+        if (labelCol > 0) inner = labelCol + 28 * U + ctrlCol;
+        for (size_t r = 0; r < rows.size(); r++) {
+            float w = 0, h = 0;
+            for (int i : rows[r]) {
+                Item& it = items_[i];
+                switch (it.kind) {
+                    case TITLE: h = std::max(h, 70 * U); w += measure(it.text, it.size).x + 30 * U; break;
+                    case LABEL: h = std::max(h, it.size * 1.4f * U); w += measure(it.text, it.size).x + 10 * U; break;
+                    case BUTTON: h = std::max(h, std::max(46.0f, it.size * 1.8f) * U);
+                                 w += measure(it.text, it.size).x + 56 * U; break;
+                    case SPACE: h = std::max(h, it.size * U); break;
+                    default: h = std::max(h, ctrlH + 6 * U);
+                }
+            }
+            w += gap * (rows[r].size() - 1);
+            inner = std::max(inner, w);
+            rowH[r] = h;
+        }
+        inner = std::max(inner, std::min(minWidth_ * U, GetScreenWidth() - 16 * U) - 2 * pad);
+        totalH = 2 * pad;
+        for (size_t r = 0; r < rows.size(); r++) totalH += rowH[r] + (r ? gap : 0);
+        panelW = inner + 2 * pad;
+    };
+    fitMul = 1.0f;
+    layout();
+    float fit = std::min((GetScreenWidth() - 16 * U) / panelW, (GetScreenHeight() - 16 * U) / totalH);
+    if (fit < 1.0f) {
+        fitMul = fit;
+        layout();
     }
-    inner = std::max(inner, minWidth_ * U - 2 * pad);
-    float totalH = 2 * pad;
-    for (size_t r = 0; r < rows.size(); r++) totalH += rowH[r] + (r ? gap : 0);
-    float panelW = inner + 2 * pad;
 
     float anim = easeOut(float(GetTime() - st.openTime) / 0.22f);
     alphaMul = anim;
@@ -275,6 +298,17 @@ int Menu::run() {
         }
         y += rowH[r] + gap;
     }
+    // Die Bildschirmtastatur verdeckt die untere Bildhaelfte: Menue so weit
+    // anheben, dass das bearbeitete Feld im oberen Viertel liegt.
+    if (touch)
+        for (auto& it : items_) {
+            if (it.kind != TEXT || it.id != st.focus) continue;
+            float lift = it.rect.y + it.rect.height / 2 - GetScreenHeight() * 0.25f;
+            if (lift <= 0) break;
+            for (auto& other : items_) other.rect.y -= lift;
+            py -= lift;
+            break;
+        }
 
     // --- Fokus / Eingabe
     std::vector<int> sel;
@@ -289,7 +323,7 @@ int Menu::run() {
         return -1;
     };
     int fi = indexOfId(st.focus);
-    if (fi < 0 && !sel.empty()) {
+    if (fi < 0 && !sel.empty() && !touch) {
         fi = sel.front();
         st.focus = items_[fi].id;
     }
@@ -303,9 +337,14 @@ int Menu::run() {
     int hovered = -1;
     for (int i : sel)
         if (CheckCollisionPointRec(mouse, items_[i].rect)) hovered = i;
-    if (hovered >= 0 && (mouseMoved || clicked)) {
+    // Der Finger waehlt nur beim Antippen, nicht beim Darueberstreichen; ein
+    // Tipp neben alle Eintraege hebt die Auswahl auf (schliesst die Tastatur).
+    if (hovered >= 0 && (clicked || (mouseMoved && !touch))) {
         fi = hovered;
         st.focus = items_[fi].id;
+    } else if (touch && clicked) {
+        fi = -1;
+        st.focus = NONE;
     }
 
     bool editingText = fi >= 0 && items_[fi].kind == TEXT;
@@ -365,6 +404,14 @@ int Menu::run() {
                 break;
             }
             case TEXT: {
+                if (touch) {
+                    // erneutes Antippen holt eine weggewischte Tastatur zurueck
+                    if (clicked && hovered == fi && prevFocus == f.id) platform::endTextInput();
+                    if (platform::textInput(key_ + "#" + std::to_string(f.id), *f.str, f.maxLen, f.digits, f.text))
+                        result = f.id;
+                    if (platform::textInputDone()) st.focus = NONE;
+                    break;
+                }
                 int ch;
                 while ((ch = GetCharPressed()) > 0) {
                     if ((int)f.str->size() >= f.maxLen) continue;
@@ -390,6 +437,10 @@ int Menu::run() {
     }
     if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) st.dragging = NONE;
     if (IsKeyPressed(KEY_ESCAPE)) result = BACK;
+    if (touch) {
+        int f = indexOfId(st.focus);
+        if (result == BACK || f < 0 || items_[f].kind != TEXT) platform::endTextInput();
+    }
     if (st.focus != prevFocus && !opened) sfx::play(sfx::FOCUS);
     if (result != NONE && result != BACK) {
         auto k = items_[indexOfId(result) >= 0 ? indexOfId(result) : 0].kind;
@@ -476,6 +527,7 @@ int Menu::run() {
         }
     }
     alphaMul = 1.0f;
+    fitMul = 1.0f;
     return result;
 }
 

@@ -58,8 +58,13 @@ void Shell::initWindow() {
     if (cfg_.vsync) flags |= FLAG_VSYNC_HINT;
     SetConfigFlags(flags);
     SetTraceLogLevel(LOG_WARNING);
-    InitWindow(1280, 800, "Open Boardgames");
-    SetWindowMinSize(800, 560);
+    if (!platform::windowed()) {
+        InitWindow(0, 0, "Open Boardgames");  // das Bild gibt das Geraet vor
+        SetExitKey(KEY_NULL);
+        return;
+    }
+    InitWindow(windowWidth, windowHeight, "Open Boardgames");
+    SetWindowMinSize(std::min(800, windowWidth), std::min(560, windowHeight));
     SetExitKey(KEY_NULL);
     SetTargetFPS(cfg_.vsync ? 0 : 240);
     Image icon = LoadImage(platform::join(assetRoot_, "icon.png").c_str());
@@ -110,6 +115,7 @@ void Shell::run() {
     int frameNo = 0;
     while (!WindowShouldClose() && !quit_) {
         float dt = std::min(GetFrameTime(), 0.1f);
+        platform::frame();
         gui::beginFrame();
         // Ein im selben Frame geoeffneter Dialog wird erst ab dem naechsten Frame
         // bedient, sonst wuerde dieselbe Esc-/Enter-Taste ihn sofort wieder schliessen.
@@ -149,6 +155,7 @@ void Shell::run() {
     gui::shutdown();
     sfx::shutdown();
     CloseWindow();
+    platform::shutdown();
 }
 
 // ================================================================ Bildschirme
@@ -168,7 +175,7 @@ void Shell::runCollection() {
     int r = m.run();
     if (r >= B_GAME && r < B_GAME + int(games_.size())) launch(games_[r - B_GAME]);
     else if (r == B_SETTINGS) openSettings();
-    else if (r == B_QUIT) quit_ = true;
+    else if (r == B_QUIT || (r == gui::BACK && platform::touch())) quit_ = true;  // Zurueck-Taste verlaesst die App
 }
 
 void Shell::runSettings() {
@@ -183,9 +190,9 @@ void Shell::runSettings() {
         m.button(B_TAB + i, i == settingsTab_ ? "• " + tabs[i] + " •" : tabs[i], true, i > 0, 22);
     m.space(4);
     if (settingsTab_ == 0) {
-        m.toggle(T_FULLSCREEN, "Vollbild", &cfg_.fullscreen)
-            .toggle(T_VSYNC, "V-Sync", &cfg_.vsync)
-            .toggle(T_MSAA, "Kantenglättung", &cfg_.msaa)
+        if (platform::windowed())
+            m.toggle(T_FULLSCREEN, "Vollbild", &cfg_.fullscreen).toggle(T_VSYNC, "V-Sync", &cfg_.vsync);
+        m.toggle(T_MSAA, "Kantenglättung", &cfg_.msaa)
             .slider(S_ALPHA, "Menü-Deckkraft", &cfg_.uiAlpha, 0.2f, 0.95f, 0.05f);
     } else if (settingsTab_ == 1) {
         m.slider(S_VOLUME, "Lautstärke", &cfg_.volume, 0.0f, 1.0f, 0.05f);
@@ -232,16 +239,18 @@ void Shell::drawToasts() {
     double now = GetTime();
     toasts_.erase(std::remove_if(toasts_.begin(), toasts_.end(), [&](const Toast& t) { return now - t.time > 4.0; }),
                   toasts_.end());
-    float y = 80 * U;
+    float y = (GetScreenWidth() < 760 * U ? 160 : 80) * U;  // im Hochformat unter der Statuszeile
     for (auto& t : toasts_) {
         float age = float(now - t.time);
         float a = std::min({1.0f, age * 5, (4.0f - age) * 2});
-        Vector2 m = gui::measure(t.text, 20);
+        // lange Meldungen kleiner setzen statt ueber den Bildrand laufen lassen
+        float size = std::min(20.0f, 20.0f * (GetScreenWidth() - 60 * U) / gui::measure(t.text, 20).x);
+        Vector2 m = gui::measure(t.text, size);
         Rectangle r = {(GetScreenWidth() - m.x) / 2 - 18 * U, y, m.x + 36 * U, m.y + 14 * U};
         gui::box(r, a);
         Color c = t.color;
         c.a = (unsigned char)(255 * a);
-        gui::text(t.text, r.x + 18 * U, r.y + 7 * U, 20, c);
+        gui::text(t.text, r.x + 18 * U, r.y + 7 * U, size, c);
         y += r.height + 8 * U;
     }
 }

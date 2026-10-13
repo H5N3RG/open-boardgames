@@ -1,7 +1,9 @@
 #pragma once
 // Gemeinsame HUD-Bausteine fuer laufende Partien: Spielerkaesten, Statuszeile,
-// Zugliste, Hinweiszeile, Chat-Eingabe. Ein Spiel setzt daraus zusammen, was
-// es braucht, und zeichnet Eigenes mit gui:: dazu.
+// Zugliste, Bedienzeile, Chat-Eingabe. Ein Spiel setzt daraus zusammen, was
+// es braucht, und zeichnet Eigenes mit gui:: dazu. Ist das Bild zu schmal fuer
+// alles nebeneinander (Hochformat), ruecken Status und Zugliste unter den
+// oberen Spielerkasten.
 #include <string>
 #include <vector>
 
@@ -25,7 +27,17 @@ struct Player {
 void playerBox(Slot slot, const Player& p);                    // links oben bzw. links unten
 void status(const std::string& text, Color color = gui::col::TEXT);  // Mitte oben
 void moveList(const std::vector<std::string>& plies, float width = 250);  // rechts, zwei Halbzuege pro Zeile
-void hint(const std::string& text);                            // rechts unten
+
+// Bedienzeile rechts unten. Mit Maus und Tastatur ist das der Hinweistext keys;
+// auf dem Touchscreen stehen dort Schaltflaechen fuer das, was sonst Tasten
+// ausloesen (Menue, im Netzwerkspiel Chat). Ein Tipp wird erst im folgenden
+// Frame geliefert, damit er nicht zugleich das Menue bedient, das er oeffnet.
+enum class Action { None, Menu, Chat };
+Action controls(const std::string& keys, bool chat);
+
+// Hilfezeilen zur Bedienung auf dem Touchscreen, die in jedem Spiel gleich
+// sind (Kamera, Menue); fuer die Hilfeseite der Spiele.
+void touchHelp(gui::Menu& menu);
 
 // Chat-Eingabezeile; solange Editing geliefert wird, jedes Frame aufrufen.
 enum class Chat { Editing, Sent, Cancelled };

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "chess3d"
+rootProject.name = "openboardgames"
 include(":app")

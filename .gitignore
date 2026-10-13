@@ -5,9 +5,10 @@ dist/
 packaging/tools/
 build-release/
 build-portable/
-# Android-Port (android/): lokale SDK-Pfade, Gradle-Caches, Native-Builds.
+# Android (android/): lokale SDK-Pfade, Gradle-Caches, Native-Builds.
 # Fertige APKs landen in android/build/ (ebenfalls ignoriert, reproduzierbar).
 local.properties
 .gradle/
 android/app/.cxx/
 android/app/build/
+drafts/

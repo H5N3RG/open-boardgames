@@ -15,6 +15,7 @@
 #include "shell/gui.hpp"
 #include "shell/hud.hpp"
 #include "shell/lobby.hpp"
+#include "shell/platform.hpp"
 #include "shell/shell.hpp"
 #include "view.hpp"
 
@@ -354,6 +355,7 @@ void MauMauModule::handleInput() {
     hover = -1;
     if (popup != Popup::None || blocked() || !table.myTurn || awaitingHost || gui::mouseOverUi()) return;
     if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT) || IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) return;  // Kamera wird gedreht
+    if (GetTouchPointCount() >= 2) return;  // Zwei-Finger-Geste = Kamera, kein Zug
     Vector2 mouse = GetMousePosition();
     hover = view.handAt(mouse);
     if (!IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return;
@@ -586,12 +588,18 @@ void MauMauModule::runMenus() {
                 .label("Bube: passt auf alles außer auf einen Buben und wünscht eine Farbe", gui::col::TEXT, 20)
                 .label("Wer nicht legen kann, zieht eine Karte; passt sie, darf sie gleich gelegt werden", gui::col::TEXT, 20)
                 .label("Strafkarten ziehen beendet den Zug", gui::col::TEXT, 20)
-                .space(6)
-                .label("Handkarte anklicken: legen", gui::col::DIM, 18)
-                .label("Talon anklicken oder Leertaste: ziehen bzw. nach dem Ziehen weitergeben", gui::col::DIM, 18)
-                .label("Rechte Maustaste, Pfeiltasten, WASD: Kamera    Mausrad: Zoom", gui::col::DIM, 18)
-                .label("F: Brett drehen    C: Kamera zurück    Esc: Menü    Enter: Chat (Netzwerk)", gui::col::DIM, 18)
-                .space(8)
+                .space(6);
+            if (platform::touch()) {
+                m.label("Handkarte antippen: legen", gui::col::DIM, 18)
+                    .label("Talon antippen: ziehen bzw. nach dem Ziehen weitergeben", gui::col::DIM, 18);
+                hud::touchHelp(m);
+            } else {
+                m.label("Handkarte anklicken: legen", gui::col::DIM, 18)
+                    .label("Talon anklicken oder Leertaste: ziehen bzw. nach dem Ziehen weitergeben", gui::col::DIM, 18)
+                    .label("Rechte Maustaste, Pfeiltasten, WASD: Kamera    Mausrad: Zoom", gui::col::DIM, 18)
+                    .label("F: Brett drehen    C: Kamera zurück    Esc: Menü    Enter: Chat (Netzwerk)", gui::col::DIM, 18);
+            }
+            m.space(8)
                 .button(B_BACK, "Zurück")
                 .width(860);
             int r = m.run();
@@ -726,7 +734,15 @@ void MauMauModule::drawHud() {
     std::string hint = "Esc: Menü   ·   Rechte Maustaste: Kamera   ·   Talon oder Leertaste: ";
     hint += table.myTurn && table.canPass() ? "weitergeben" : "ziehen";
     if (net()) hint += "   ·   Enter: Chat";
-    hud::hint(hint);
+    hud::Action tap = hud::controls(hint, net());
+    if (popup == Popup::None && !blocked()) {
+        if (tap == hud::Action::Menu) {
+            popup = table.over() || aborted ? Popup::GameOver : Popup::Pause;
+        } else if (tap == hud::Action::Chat) {
+            popup = Popup::Chat;
+            chatText.clear();
+        }
+    }
 }
 
 void MauMauModule::debugScene(const std::string& s) {

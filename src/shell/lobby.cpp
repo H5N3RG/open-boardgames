@@ -6,6 +6,7 @@
 
 #include "audio.hpp"
 #include "gui.hpp"
+#include "platform.hpp"
 #include "raylib.h"
 #include "shell.hpp"
 
@@ -31,6 +32,20 @@ void NetLobby::applyPort() {
     if (hooks_.saveSettings) hooks_.saveSettings();
 }
 
+// Solange eine Verbindung besteht oder aufgebaut wird, soll sie einen Wechsel
+// in eine andere App ueberstehen: Die Plattform ruft dann an Stelle der
+// ruhenden Hauptschleife, die Gegenseite sieht weiter Lebenszeichen.
+void NetLobby::holdInBackground() {
+    if (conn_.state() == net::Connection::State::Idle) {
+        platform::holdConnection(nullptr);
+        return;
+    }
+    platform::holdConnection([this] {
+        conn_.poll();
+        if (inMatch_) conn_.send("PING");
+    });
+}
+
 void NetLobby::host() {
     applyPort();
     if (!conn_.host(*port_)) {
@@ -40,6 +55,7 @@ void NetLobby::host() {
     localAddrs_ = net::Connection::localAddresses();
     timer_ = 0;
     stage_ = Stage::Hosting;
+    holdInBackground();
 }
 
 void NetLobby::join() {
@@ -51,6 +67,7 @@ void NetLobby::join() {
     helloSent_ = false;
     timer_ = 0;
     stage_ = Stage::Joining;
+    holdInBackground();
 }
 
 void NetLobby::matchStarted(const std::string& peerName) {
@@ -67,12 +84,14 @@ void NetLobby::sendChat(const std::string& text) {
 
 void NetLobby::close() {
     conn_.close();
+    holdInBackground();
     inMatch_ = false;
     if (stage_ == Stage::Hosting || stage_ == Stage::Joining) stage_ = Stage::Menu;
 }
 
 void NetLobby::fail(const std::string& why) {
     conn_.close();
+    holdInBackground();
     if (inMatch_) {
         shell_->toast(why, gui::col::WARN);
         if (hooks_.lost) hooks_.lost();

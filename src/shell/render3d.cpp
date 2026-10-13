@@ -151,6 +151,9 @@ void LitShader::set(bool lit, float spec, float shine) const {
     SetShaderValue(shader, locShine_, &shine, SHADER_UNIFORM_FLOAT);
 }
 
+// Seitenverhaeltnis, unterhalb dessen das Brett nicht mehr in die Bildbreite passt
+const float FULL_WIDTH_ASPECT = 1.15f;
+
 OrbitCamera::OrbitCamera() {
     cam.up = {0, 1, 0};
     cam.fovy = 40;
@@ -211,9 +214,13 @@ void OrbitCamera::update(float dt, bool input) {
         yaw += (targetYaw_ - yaw) * std::min(1.0f, dt * 4.0f);
         if (std::fabs(targetYaw_ - yaw) < 0.001f) seeking_ = false;
     }
+    // Schmales Bild (Hochformat): weiter zuruecktreten, damit das Brett in der
+    // Breite im Bild bleibt.
+    float aspect = float(GetScreenWidth()) / float(std::max(1, GetScreenHeight()));
+    float d = dist * std::max(1.0f, FULL_WIDTH_ASPECT / aspect);
     cam.target = target;
-    cam.position = {target.x + dist * std::cos(pitch) * std::sin(yaw), dist * std::sin(pitch),
-                    target.z + dist * std::cos(pitch) * std::cos(yaw)};
+    cam.position = {target.x + d * std::cos(pitch) * std::sin(yaw), d * std::sin(pitch),
+                    target.z + d * std::cos(pitch) * std::cos(yaw)};
 }
 
 Texture2D makeAlphaTexture(int size, const std::function<float(float, float)>& alphaAt) {

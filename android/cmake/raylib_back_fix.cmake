@@ -10,23 +10,23 @@
 # (gibt es auf moderner Gestennavigation praktisch nicht mehr).
 # Idempotent (Marker-Guard). Betrifft nur rcore_android.c.
 set(_rcore_android "${raylib_SOURCE_DIR}/src/platforms/rcore_android.c")
-file(READ "${_rcore_android}" _chess3d_kb)
-string(FIND "${_chess3d_kb}" "chess3dBackAsEscape" _chess3d_patched)
+file(READ "${_rcore_android}" _obg_kb)
+string(FIND "${_obg_kb}" "obgBackAsEscape" _obg_patched)
 
-if(_chess3d_patched EQUAL -1)
+if(_obg_patched EQUAL -1)
   set(_a1 "        else if ((keycode == AKEYCODE_BACK) || (keycode == AKEYCODE_MENU))\n        {\n            // Eat BACK_BUTTON and AKEYCODE_MENU, just do nothing... and don't let to be handled by OS!\n            return 1;\n        }")
-  string(FIND "${_chess3d_kb}" "${_a1}" _p)
+  string(FIND "${_obg_kb}" "${_a1}" _p)
   if(_p EQUAL -1)
-    message(FATAL_ERROR "chess3d raylib-Fix: Back-Anker fehlt (unerwartete raylib-Version?)")
+    message(FATAL_ERROR "raylib-Fix: Back-Anker fehlt (unerwartete raylib-Version?)")
   endif()
   string(REPLACE "${_a1}"
-    "        else if (keycode == AKEYCODE_BACK)\n        {\n            // chess3dBackAsEscape: Zurueck-Taste oeffnet das Pause-Menue\n            // (als ESC), statt die App zu verlassen.\n            if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_DOWN)\n            {\n                CORE.Input.Keyboard.currentKeyState[KEY_ESCAPE] = 1;\n                if (CORE.Input.Keyboard.keyPressedQueueCount < MAX_KEY_PRESSED_QUEUE)\n                {\n                    CORE.Input.Keyboard.keyPressedQueue[CORE.Input.Keyboard.keyPressedQueueCount] = KEY_ESCAPE;\n                    CORE.Input.Keyboard.keyPressedQueueCount++;\n                }\n            }\n            else if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_UP) CORE.Input.Keyboard.currentKeyState[KEY_ESCAPE] = 0;\n            return 1;\n        }\n        else if (keycode == AKEYCODE_MENU)\n        {\n            // Eat AKEYCODE_MENU, just do nothing... and don't let to be handled by OS!\n            return 1;\n        }"
-    _chess3d_kb "${_chess3d_kb}")
+    "        else if (keycode == AKEYCODE_BACK)\n        {\n            // obgBackAsEscape: Zurueck-Taste oeffnet das Pause-Menue\n            // (als ESC), statt die App zu verlassen.\n            if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_DOWN)\n            {\n                CORE.Input.Keyboard.currentKeyState[KEY_ESCAPE] = 1;\n                if (CORE.Input.Keyboard.keyPressedQueueCount < MAX_KEY_PRESSED_QUEUE)\n                {\n                    CORE.Input.Keyboard.keyPressedQueue[CORE.Input.Keyboard.keyPressedQueueCount] = KEY_ESCAPE;\n                    CORE.Input.Keyboard.keyPressedQueueCount++;\n                }\n            }\n            else if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_UP) CORE.Input.Keyboard.currentKeyState[KEY_ESCAPE] = 0;\n            return 1;\n        }\n        else if (keycode == AKEYCODE_MENU)\n        {\n            // Eat AKEYCODE_MENU, just do nothing... and don't let to be handled by OS!\n            return 1;\n        }"
+    _obg_kb "${_obg_kb}")
 
-  string(FIND "${_chess3d_kb}" "chess3dBackAsEscape" _ok)
+  string(FIND "${_obg_kb}" "obgBackAsEscape" _ok)
   if(_ok EQUAL -1)
-    message(FATAL_ERROR "chess3d raylib-Fix: Back-Einsetzen fehlgeschlagen")
+    message(FATAL_ERROR "raylib-Fix: Back-Einsetzen fehlgeschlagen")
   endif()
-  file(WRITE "${_rcore_android}" "${_chess3d_kb}")
-  message(STATUS "chess3d: raylib-Android-Back-als-ESC-Fix eingespielt")
+  file(WRITE "${_rcore_android}" "${_obg_kb}")
+  message(STATUS "raylib-Android-Back-als-ESC-Fix eingespielt")
 endif()

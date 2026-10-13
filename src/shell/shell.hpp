@@ -20,6 +20,7 @@ public:
     std::string startGame;   // Spiel-ID: direkt in dieses Spiel starten
     std::string startScene;  // Entwicklerhilfe, siehe GameModule::debugScene
     std::string shotFile;    // Screenshot speichern und beenden
+    int windowWidth = 1280, windowHeight = 800;
     int shotFrames = 90;
 
     // ---- Dienste fuer Spiele

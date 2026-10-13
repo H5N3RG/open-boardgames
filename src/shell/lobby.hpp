@@ -70,5 +70,6 @@ private:
     std::vector<std::string> localAddrs_;
 
     void applyPort();
+    void holdInBackground();
     void dispatch(const std::string& line);
 };

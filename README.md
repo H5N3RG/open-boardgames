@@ -59,7 +59,13 @@ Ergebnis: `dist/OpenBoardgames-x86_64.AppImage`
 
 ## Android
 
-Unter `android/` liegt der bisherige, eigenständige Android-Port des reinen Schachspiels (eigene Kopie der Quellen, Stand vor dem Umbau zur Sammlung; siehe `android/TASK.md`). Er wird neu aufgebaut, sobald die Linux-Fassung der Sammlung steht, und dann aus derselben Basis gebaut wie der Desktop.
+Die Android-App wird aus denselben Quellen (`src/`) und Daten (`assets/`) gebaut wie die Desktop-Fassung; unter `android/` liegt nur die Verpackung (Gradle-Projekt, Manifest, Activity, Icon). Was sich unterscheidet, steckt in der Plattformschicht (`src/shell/platform_android.cpp`): Bedienung per Touch mit eigenen Schaltflächen, Hoch- und Querformat, Texteingabe über die Bildschirmtastatur, Netzwerkpartien überstehen den Wechsel in eine andere App.
+
+```sh
+cd android && gradle assembleDebug     # Ergebnis: android/build/openboardgames-<version>-debug.apk
+```
+
+Voraussetzungen und Einzelheiten: `android/README.md`.
 
 ## Assets
 

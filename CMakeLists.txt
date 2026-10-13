@@ -15,12 +15,20 @@ set(CUSTOMIZE_BUILD ON CACHE BOOL "" FORCE)
 set(SUPPORT_FILEFORMAT_GLTF ON CACHE BOOL "" FORCE)
 set(GLFW_BUILD_WAYLAND OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_X11 ON CACHE BOOL "" FORCE)
+if(ANDROID)
+  # raylib erkennt die NDK-Toolchain nicht von selbst und baute sonst fuer den Desktop
+  set(PLATFORM Android CACHE STRING "" FORCE)
+endif()
 if(POLICY CMP0135)
   cmake_policy(SET CMP0135 NEW)
 endif()
 FetchContent_Declare(raylib
   URL https://github.com/raysan5/raylib/archive/refs/tags/5.5.tar.gz)
 FetchContent_MakeAvailable(raylib)
+if(ANDROID)
+  include(android/cmake/raylib_resize_fix.cmake)
+  include(android/cmake/raylib_back_fix.cmake)
+endif()
 
 find_package(Threads REQUIRED)
 
@@ -34,8 +42,12 @@ set(SHELL_SOURCES
   src/shell/lobby.cpp
   src/shell/net.cpp
   src/shell/ini.cpp
-  src/shell/settings.cpp
-  src/shell/platform_linux.cpp)
+  src/shell/settings.cpp)
+if(ANDROID)
+  list(APPEND SHELL_SOURCES src/shell/platform_android.cpp)
+else()
+  list(APPEND SHELL_SOURCES src/shell/platform_linux.cpp)
+endif()
 
 # Spiele: je ein eigenstaendiges Modul unter src/games/<id>/
 set(CHESS_SOURCES
@@ -66,7 +78,7 @@ set(MAUMAU_SOURCES
   src/games/maumau/view.cpp
   src/games/maumau/settings.cpp)
 
-add_executable(openboardgames
+set(APP_SOURCES
   src/main.cpp
   src/games/games.cpp
   ${SHELL_SOURCES}
@@ -74,15 +86,30 @@ add_executable(openboardgames
   ${MILL_SOURCES}
   ${CHECKERS_SOURCES}
   ${MAUMAU_SOURCES})
+
+if(ANDROID)
+  # Bibliothek fuer die NativeActivity; gebaut wird ueber Gradle, siehe android/README.md
+  add_library(openboardgames SHARED ${APP_SOURCES})
+  target_link_libraries(openboardgames PRIVATE raylib log android)
+  target_include_directories(openboardgames PRIVATE ${ANDROID_NDK}/sources/android/native_app_glue)
+  # Einstiegspunkt aus raylibs statischem Glue behalten, sonst verwirft ihn der
+  # Linker und die App stuerzt beim Start ab
+  target_link_options(openboardgames PRIVATE -uANativeActivity_onCreate)
+else()
+  add_executable(openboardgames ${APP_SOURCES})
+  target_link_libraries(openboardgames PRIVATE raylib Threads::Threads)
+  # Portabler fuer das AppImage: C++-Runtime statisch einbinden
+  target_link_options(openboardgames PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
+  install(TARGETS openboardgames RUNTIME DESTINATION bin)
+  install(DIRECTORY assets/ DESTINATION share/openboardgames)
+endif()
 target_include_directories(openboardgames PRIVATE src)
 target_compile_definitions(openboardgames PRIVATE OBG_VERSION="${PROJECT_VERSION}")
-target_link_libraries(openboardgames PRIVATE raylib Threads::Threads)
 target_compile_options(openboardgames PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
-# Portabler fuer das AppImage: C++-Runtime statisch einbinden
-target_link_options(openboardgames PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
 
-install(TARGETS openboardgames RUNTIME DESTINATION bin)
-install(DIRECTORY assets/ DESTINATION share/openboardgames)
+if(ANDROID)
+  return()  # die Tests laufen auf dem Entwicklungsrechner
+endif()
 
 # Tests: ctest --test-dir build
 enable_testing()
