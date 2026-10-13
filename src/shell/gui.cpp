@@ -43,7 +43,8 @@ void init(const std::string& fontPath) {
     for (int c = 32; c < 127; c++) cps.push_back(c);
     for (int c = 160; c < 256; c++) cps.push_back(c);
     for (int c : {0x2013, 0x2014, 0x2026, 0x2022, 0x2190, 0x2191, 0x2192, 0x2193, 0x2039, 0x203A,
-                  0x25B6, 0x25C0, 0x25CB, 0x25CF, 0x2713, 0x2717, 0x00BD})
+                  0x25B6, 0x25C0, 0x25CB, 0x25CF, 0x2713, 0x2717, 0x00BD,
+                  0x2660, 0x2663, 0x2665, 0x2666})  // zuletzt die Kartenfarben
         cps.push_back(c);
     for (int c = 0x2654; c <= 0x265F; c++) cps.push_back(c);  // Spielfiguren-Symbole
     font = LoadFontEx(fontPath.c_str(), 72, cps.data(), (int)cps.size());

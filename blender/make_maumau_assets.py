@@ -1,21 +1,27 @@
-# Erzeugt die Assets des Kartenspiels Klondike reproduzierbar mit Blender.
+# Erzeugt die Assets des Kartenspiels Mau-Mau reproduzierbar mit Blender.
 #
-#   blender --background --factory-startup --python blender/make_klondike_assets.py -- <projektverzeichnis>
+#   blender --background --factory-startup --python blender/make_maumau_assets.py -- <projektverzeichnis>
 #
-# Ausgabe unter assets/games/klondike/:
+# Ausgabe unter assets/games/maumau/:
 #   cards.png          Kartenatlas 4096x2048, in einem Durchgang gerendert
-#   models/felt.glb    Tischbespannung, Oberseite bei z = 0
-#   models/rim.glb     Holzrahmen um den Tisch
+#   models/board.glb   Spielflaeche, Oberseite bei z = 0
+#   models/inlay.glb   Einlagen: Zierlinie, Plaetze fuer Talon und Ablage, Wunschfeld, Baender an den Sockeln
+#   models/frame.glb   Rahmen mit Fuss; vorn und hinten verbreitert zum Kartensockel
+#
+# Kartensockel: in den Rahmen eingearbeiteter Keil mit rechtwinkligem Dreieck als
+# Querschnitt. Die senkrechte Seite zeigt zur Spielflaeche, die Schraege
+# (Hypotenuse) zum Spieler; daran lehnen die Handkarten.
 #
 # Atlas: 13 Spalten x 5 Zeilen, Zellen 312x408 px, die Karte liegt mit 292x400 px
 # mittig darin (durchsichtiger Rand gegen Ausbluten beim Verkleinern).
 #   Zeilen 0-3  Kreuz, Karo, Herz, Pik; Spalten Ass, 2-10, Bube, Dame, Koenig
 #   Zeile 4     0 Rueckseite (hell, wird im Spiel eingefaerbt)
-#               1-4 Ablageplaetze mit Farbsymbol, 5 Talon-Platz, 6 leerer Platz
+#               1-4 Farbsymbole (weiss, fuer das Wunschfeld)
+#               5 Vorderseite mit Fragezeichen: Karte, deren Wert der Betrachter nicht kennt
 # Bube, Dame und Koenig zeigen die Schachfiguren Springer, Dame und Koenig der
 # Sammlung, doppelkoepfig wie bei klassischen Karten.
 #
-# Die Konstanten muessen zu src/games/klondike/view.cpp passen.
+# Die Konstanten muessen zu src/games/maumau/view.cpp passen.
 
 import bpy
 import bmesh
@@ -26,7 +32,7 @@ from mathutils import Matrix, Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ROOT = os.path.abspath(argv[0] if argv else os.path.join(os.path.dirname(__file__), ".."))
-OUT_DIR = os.path.join(ROOT, "assets", "games", "klondike")
+OUT_DIR = os.path.join(ROOT, "assets", "games", "maumau")
 MODEL_DIR = os.path.join(OUT_DIR, "models")
 CHESS_MODELS = os.path.join(ROOT, "assets", "games", "chess", "models")
 FONT = os.path.join(ROOT, "assets", "fonts", "DejaVuSans-Bold.ttf")
@@ -46,9 +52,17 @@ RED = (0.72, 0.04, 0.06, 1)
 BLACK = (0.03, 0.03, 0.04, 1)
 PAPER = (0.97, 0.96, 0.93, 1)
 
-# ---- Tisch
-TABLE_W, TABLE_D = 11.6, 9.6
-RIM = 0.35
+# ---- Brett (siehe view.cpp); Blender-y zeigt vom Betrachter weg
+BOARD_W, BOARD_D = 8.4, 5.6       # Spielflaeche
+FRAME_W = 0.45                    # Rahmenbreite links/rechts
+RACK_D = 1.15                     # Rahmenbreite vorn/hinten (mit Kartensockel)
+FRAME_TOP = 0.08
+RACK_GAP = 0.20                   # Rahmen zwischen Spielflaeche und Sockelwand
+RACK_SLOPE = 0.62                 # Laenge der Schraege
+RACK_ANGLE = math.radians(65)
+RACK_LEN = BOARD_W
+STOCK_X, PILE_X, WISH_X = -0.80, 0.80, 2.75
+WISH_R = 0.46
 
 materials = {}
 
@@ -263,13 +277,23 @@ def back_card(col, row):
                 place(diamond, center + Vector((x, y, 0)), 0.10, 0.002)
 
 
-def slot_card(col, row, symbol):
-    """Platzhalter fuer leere Stapel: Rahmen und blasses Symbol auf durchsichtigem Grund."""
+def unknown_card(col, row):
+    """Vorderseite einer Karte, deren Wert der Betrachter nicht kennt: Fragezeichen statt Bild."""
     center = cell_center(col, row)
-    white = (1, 1, 1, 1)
-    link(outline("slot", CW - 0.04, CH - 0.04, CORNER, 0.022, white)).location = center
-    if symbol:
-        place(glyph(symbol, white), center, 0.42, 0.001)
+    ink = (0.36, 0.40, 0.50, 1)
+    link(polygon("card", rounded_rect(CW, CH, CORNER), PAPER)).location = center
+    link(outline("edge", CW, CH, CORNER, 0.008, (0.55, 0.55, 0.55, 1), 0.001)).location = center
+    link(outline("frame", CW - 0.32, CH - 0.16, 0.04, 0.012, ink, 0.003)).location = center
+    place(glyph("?", ink), center, 0.56, 0.01)
+    for flip in (False, True):
+        s = -1 if flip else 1
+        corner = center + Vector((s * (-CW / 2 + 0.085), s * (CH / 2 - 0.115), 0))
+        place(glyph("?", ink), corner, 0.135, 0.7, flip)
+
+
+def suit_symbol(col, row, symbol):
+    """Farbsymbol allein in Weiss; das Spiel faerbt es ein."""
+    place(glyph(symbol, (1, 1, 1, 1)), cell_center(col, row), 0.60, 0.001)
 
 
 def render_atlas():
@@ -284,9 +308,8 @@ def render_atlas():
             face_card(col, row)
     back_card(0, 4)
     for i, s in enumerate(SUITS):
-        slot_card(1 + i, 4, s)
-    slot_card(5, 4, "↻")
-    slot_card(6, 4, None)
+        suit_symbol(1 + i, 4, s)
+    unknown_card(5, 4)
 
     cam_data = bpy.data.cameras.new("cam")
     cam_data.type = "ORTHO"
@@ -327,16 +350,17 @@ def render_atlas():
     print("Atlas:", scene.render.filepath)
 
 
-# ---------------------------------------------------------------- Tisch
+# ---------------------------------------------------------------- Brett
 
 def add_box(bm, center, size):
     m = Matrix.Translation(center) @ Matrix.Diagonal((size[0], size[1], size[2], 1.0))
     bmesh.ops.create_cube(bm, size=1.0, matrix=m)
 
 
-def mesh_object(name, bm):
+def obj_from_bm(name, bm):
     mesh = bpy.data.meshes.new(name)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
     bm.to_mesh(mesh)
     bm.free()
     return link(bpy.data.objects.new(name, mesh))
@@ -349,17 +373,45 @@ def activate(obj):
     bpy.context.view_layer.objects.active = obj
 
 
-def bevel(obj, width, segments=3):
+def boolean(obj, other, operation):
+    activate(obj)
+    mod = obj.modifiers.new("bool", "BOOLEAN")
+    mod.operation = operation
+    mod.object = other
+    try:
+        mod.solver = "EXACT"
+    except TypeError:
+        pass
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    bpy.data.objects.remove(other, do_unlink=True)
+
+
+def bevel(obj, width, segments=2, angle=30):
     activate(obj)
     mod = obj.modifiers.new("bevel", "BEVEL")
     mod.width = width
     mod.segments = segments
     mod.limit_method = "ANGLE"
-    mod.angle_limit = math.radians(30)
+    mod.angle_limit = math.radians(angle)
     bpy.ops.object.modifier_apply(modifier=mod.name)
-    for p in obj.data.polygons:
+
+
+def finish_shading(obj, sharp_angle=38):
+    mesh = obj.data
+    for p in mesh.polygons:
         p.use_smooth = True
-    obj.data.set_sharp_from_angle(angle=math.radians(30))
+    try:
+        mesh.set_sharp_from_angle(angle=math.radians(sharp_angle))
+    except AttributeError:  # aeltere Blender-Versionen
+        mesh.use_auto_smooth = True
+        mesh.auto_smooth_angle = math.radians(sharp_angle)
+
+
+def join(obj, others):
+    activate(obj)
+    for o in others:
+        o.select_set(True)
+    bpy.ops.object.join()
 
 
 def export(obj, name):
@@ -373,28 +425,115 @@ def export(obj, name):
     print("exportiert:", path, len(obj.data.polygons), "Polygone")
 
 
-def make_felt():
+def make_board():
+    """Spielflaeche: Platte in der Rahmenoeffnung, Oberseite bei z = 0."""
     bm = bmesh.new()
-    add_box(bm, (0, 0, -0.05), (TABLE_W, TABLE_D, 0.1))
-    return mesh_object("felt", bm)
+    add_box(bm, (0, 0, -0.05), (BOARD_W, BOARD_D, 0.1))
+    return obj_from_bm("board", bm)
 
 
-def make_rim():
+def add_ring(bm, pts_outer, pts_inner, z0, z1):
+    """Band zwischen zwei gleich langen Linienzuegen, als flacher Koerper von z0 bis z1."""
+    n = len(pts_outer)
+    lo = [bm.verts.new((x, y, z0)) for x, y in pts_outer]
+    li = [bm.verts.new((x, y, z0)) for x, y in pts_inner]
+    uo = [bm.verts.new((x, y, z1)) for x, y in pts_outer]
+    ui = [bm.verts.new((x, y, z1)) for x, y in pts_inner]
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((uo[i], uo[j], ui[j], ui[i]))   # oben
+        bm.faces.new((lo[i], lo[j], uo[j], uo[i]))   # aussen
+        bm.faces.new((li[j], li[i], ui[i], ui[j]))   # innen
+
+
+def rect_ring(bm, cx, cy, w, h, r, width, z0, z1):
+    outer = [(cx + x, cy + y) for x, y in rounded_rect(w, h, r)]
+    inner = [(cx + x, cy + y) for x, y in rounded_rect(w - 2 * width, h - 2 * width, max(r - width, 0.01))]
+    add_ring(bm, outer, inner, z0, z1)
+
+
+def make_inlay():
+    """Einlagen, knapp ueber der Flaeche, in die sie eingelassen wirken."""
     bm = bmesh.new()
-    z, h = -0.07, 0.34
+    z0, z1 = -0.01, 0.003
+    # Zierlinie um die Spielflaeche, doppelt
+    rect_ring(bm, 0, 0, BOARD_W - 0.36, BOARD_D - 0.36, 0.22, 0.045, z0, z1)
+    rect_ring(bm, 0, 0, BOARD_W - 0.56, BOARD_D - 0.56, 0.14, 0.015, z0, z1)
+    # Plaetze fuer Talon und Ablage
+    for x in (STOCK_X, PILE_X):
+        rect_ring(bm, x, 0, CW + 0.20, CH + 0.20, CORNER + 0.10, 0.035, z0, z1)
+    # Wunschfeld: Doppelring
+    for radius, width in ((WISH_R, 0.035), (WISH_R - 0.07, 0.012)):
+        circle = [(math.cos(math.radians(a)), math.sin(math.radians(a))) for a in range(0, 360, 6)]
+        add_ring(bm, [(WISH_X + radius * x, radius * y) for x, y in circle],
+                 [(WISH_X + (radius - width) * x, (radius - width) * y) for x, y in circle], z0, z1)
+    # kleine Rauten in den Ecken der Zierlinie und links als Gegengewicht zum Wunschfeld
+    def diamond(cx, cy, size):
+        add_ring(bm, [(cx + size, cy), (cx, cy + size), (cx - size, cy), (cx, cy - size)],
+                 [(cx + 0.001, cy), (cx, cy + 0.001), (cx - 0.001, cy), (cx, cy - 0.001)], z0, z1)
     for sx in (-1, 1):
-        add_box(bm, (sx * (TABLE_W + RIM) / 2, 0, z), (RIM, TABLE_D + 2 * RIM, h))
-    for sy in (-1, 1):
-        add_box(bm, (0, sy * (TABLE_D + RIM) / 2, z), (TABLE_W, RIM, h))
-    o = mesh_object("rim", bm)
-    bevel(o, 0.05)
+        for sy in (-1, 1):
+            diamond(sx * (BOARD_W / 2 - 0.62), sy * (BOARD_D / 2 - 0.62), 0.085)
+    for dy in (-0.32, 0, 0.32):
+        diamond(-WISH_X, dy, 0.10 if dy == 0 else 0.06)
+    # Baender an den Sockeln: auf der senkrechten Wand zur Spielflaeche und auf der Stufe vor den Karten
+    h = RACK_SLOPE * math.sin(RACK_ANGLE)
+    wall = BOARD_D / 2 + RACK_GAP
+    foot = wall + RACK_SLOPE * math.cos(RACK_ANGLE)
+    for side in (-1, 1):
+        add_box(bm, (0, side * (wall - 0.002), FRAME_TOP + h * 0.55), (RACK_LEN - 0.9, 0.008, 0.035))
+        add_box(bm, (0, side * (foot + 0.30), FRAME_TOP + 0.001), (RACK_LEN - 0.9, 0.035, 0.008))
+        add_box(bm, (side * (BOARD_W / 2 + FRAME_W / 2), 0, FRAME_TOP + 0.001), (0.035, BOARD_D - 0.6, 0.008))
+    o = obj_from_bm("inlay", bm)
+    finish_shading(o, 30)
+    return o
+
+
+def make_frame():
+    """Rahmen um die Spielflaeche mit Fuss; vorn und hinten verbreitert, darauf die Kartensockel."""
+    sx, sy = BOARD_W + 2 * FRAME_W, BOARD_D + 2 * RACK_D
+    bottom = -0.30
+    bm = bmesh.new()
+    add_box(bm, (0, 0, (FRAME_TOP + bottom) / 2), (sx, sy, FRAME_TOP - bottom))
+    o = obj_from_bm("frame", bm)
+    bmh = bmesh.new()
+    add_box(bmh, (0, 0, 0), (BOARD_W, BOARD_D, 1.0))
+    boolean(o, obj_from_bm("hole", bmh), "DIFFERENCE")
+    bevel(o, 0.04, 3)
+    parts = []
+    # Keile: senkrechte Wand zur Spielflaeche, Schraege nach aussen; die Enden sind abgeschraegt
+    h, b = RACK_SLOPE * math.sin(RACK_ANGLE), RACK_SLOPE * math.cos(RACK_ANGLE)
+    wall = BOARD_D / 2 + RACK_GAP
+    for side in (-1, 1):
+        bmw = bmesh.new()
+        tri = [(wall, FRAME_TOP - 0.02), (wall + b, FRAME_TOP - 0.02), (wall, FRAME_TOP + h)]  # (y, z)
+        ends = []
+        for x in (-RACK_LEN / 2, RACK_LEN / 2):
+            ends.append([bmw.verts.new((x if z < FRAME_TOP else x * (1 - 0.035), side * y, z)) for y, z in tri])
+        left, right = ends
+        bmw.faces.new(left)
+        bmw.faces.new(right)
+        for i in range(3):
+            j = (i + 1) % 3
+            bmw.faces.new((left[i], left[j], right[j], right[i]))
+        wedge = obj_from_bm("wedge", bmw)
+        bevel(wedge, 0.022, 3)
+        parts.append(wedge)
+    # Fuss
+    bmb = bmesh.new()
+    add_box(bmb, (0, 0, bottom - 0.03), (sx + 0.3, sy + 0.3, 0.1))
+    base = obj_from_bm("base", bmb)
+    bevel(base, 0.03, 2)
+    parts.append(base)
+    join(o, parts)
+    finish_shading(o, 30)
     return o
 
 
 def main():
     if "--no-atlas" not in argv:
         render_atlas()
-    for name, fn in (("felt", make_felt), ("rim", make_rim)):
+    for name, fn in (("board", make_board), ("inlay", make_inlay), ("frame", make_frame)):
         reset_scene()
         export(fn(), name)
 

@@ -1,10 +1,8 @@
-# Erzeugt die 3D-Assets des Schachspiels und das Anwendungs-Icon reproduzierbar mit Blender.
+# Erzeugt die 3D-Assets des Schachspiels reproduzierbar mit Blender.
 #
 #   blender --background --factory-startup --python blender/make_chess_assets.py -- <projektverzeichnis>
 #
-# Ausgabe:
-#   assets/games/chess/models/{pawn,knight,bishop,rook,queen,king,frame}.glb
-#   assets/icon.png   (256x256 Icon, gerendert mit Cycles)
+# Ausgabe: assets/games/chess/models/{pawn,knight,bishop,rook,queen,king,frame}.glb
 #
 # Masseinheit: 1.0 = Kantenlaenge eines Feldes. Figuren stehen mit dem Fuss auf z=0.
 
@@ -13,12 +11,11 @@ import bmesh
 import math
 import os
 import sys
-from mathutils import Matrix, Vector
+from mathutils import Matrix
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ROOT = os.path.abspath(argv[0] if argv else os.path.join(os.path.dirname(__file__), ".."))
 MODEL_DIR = os.path.join(ROOT, "assets", "games", "chess", "models")
-ICON_PATH = os.path.join(ROOT, "assets", "icon.png")
 os.makedirs(MODEL_DIR, exist_ok=True)
 
 SEGMENTS = 48
@@ -287,74 +284,12 @@ def export(obj, name):
     print("exportiert:", path, len(obj.data.polygons), "Polygone")
 
 
-# ---------------------------------------------------------------- Icon
-
-def render_icon():
-    reset_scene()
-    king = make_king()
-    pawn = make_pawn()
-    king.location = (0.18, 0.0, 0)
-    pawn.location = (-0.30, -0.25, 0)
-
-    gold = bpy.data.materials.new("gold")
-    gold.use_nodes = True
-    bsdf = gold.node_tree.nodes.get("Principled BSDF")
-    bsdf.inputs["Base Color"].default_value = (0.95, 0.72, 0.30, 1)
-    bsdf.inputs["Metallic"].default_value = 0.6
-    bsdf.inputs["Roughness"].default_value = 0.28
-    dark = bpy.data.materials.new("dark")
-    dark.use_nodes = True
-    b2 = dark.node_tree.nodes.get("Principled BSDF")
-    b2.inputs["Base Color"].default_value = (0.05, 0.05, 0.07, 1)
-    b2.inputs["Roughness"].default_value = 0.2
-    king.data.materials.append(gold)
-    pawn.data.materials.append(dark)
-
-    scene = bpy.context.scene
-    cam_data = bpy.data.cameras.new("cam")
-    cam_data.lens = 70
-    cam = bpy.data.objects.new("cam", cam_data)
-    scene.collection.objects.link(cam)
-    cam.location = (0.0, -3.4, 1.55)
-    target = Vector((-0.05, 0, 0.50))
-    cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
-    scene.camera = cam
-
-    for loc, energy, size in (((-2, -2, 3), 500, 1.5), ((2.5, -1, 1.5), 250, 1.0), ((0, 3, 2), 300, 1.0)):
-        ld = bpy.data.lights.new("l", "AREA")
-        ld.energy = energy
-        ld.size = size
-        lo = bpy.data.objects.new("l", ld)
-        lo.location = loc
-        lo.rotation_euler = (Vector((0, 0, 0.5)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
-        scene.collection.objects.link(lo)
-
-    world = bpy.data.worlds.new("w")
-    world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs[0].default_value = (0.15, 0.17, 0.22, 1)
-    scene.world = world
-
-    scene.render.engine = "CYCLES"
-    scene.cycles.samples = 64
-    scene.cycles.device = "CPU"
-    scene.render.film_transparent = True
-    scene.render.resolution_x = 256
-    scene.render.resolution_y = 256
-    scene.render.image_settings.file_format = "PNG"
-    scene.render.image_settings.color_mode = "RGBA"
-    scene.render.filepath = ICON_PATH
-    bpy.ops.render.render(write_still=True)
-    print("Icon:", ICON_PATH)
-
-
 def main():
     for name, fn in (("pawn", make_pawn), ("knight", make_knight), ("bishop", make_bishop),
                      ("rook", make_rook), ("queen", make_queen), ("king", make_king),
                      ("frame", make_frame)):
         reset_scene()
         export(fn(), name)
-    if "--no-icon" not in argv:
-        render_icon()
 
 
 main()

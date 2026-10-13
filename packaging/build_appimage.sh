@@ -15,7 +15,8 @@ NATIVE=0
 for a in "$@"; do
     case "$a" in
         --native) NATIVE=1 ;;
-        --assets) for s in "$ROOT"/blender/make_*_assets.py; do blender --background --factory-startup --python "$s" -- "$ROOT"; done ;;
+        # das Icon verwendet die Assets der Spiele und kommt deshalb zuletzt
+        --assets) for s in "$ROOT"/blender/make_*_assets.py "$ROOT"/blender/make_icon.py; do blender --background --factory-startup --python "$s" -- "$ROOT"; done ;;
         *) echo "Unbekannte Option: $a" >&2; exit 1 ;;
     esac
 done

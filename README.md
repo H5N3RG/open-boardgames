@@ -1,6 +1,6 @@
 # Open Boardgames
 
-Native, quelloffene Brettspielsammlung in C++20 mit [raylib](https://www.raylib.com/): eine Anwendung, eine Oberfläche, mehrere Spiele. Die Spiele teilen sich das Dach, nicht die Engine – Ziele und Leitlinien stehen in [`ROADMAP.md`](ROADMAP.md). Enthalten sind **Schach**, **Mühle** und **Dame** in 3D sowie das Kartenspiel **Klondike**; die Oberfläche ist im halbtransparenten Popup-Stil von Neverball gehalten, die Assets entstehen per Skript in Blender.
+Native, quelloffene Brettspielsammlung in C++20 mit [raylib](https://www.raylib.com/): eine Anwendung, eine Oberfläche, mehrere Spiele. Die Spiele teilen sich das Dach, nicht die Engine – Ziele und Leitlinien stehen in [`ROADMAP.md`](ROADMAP.md). Enthalten sind **Schach**, **Mühle** und **Dame** in 3D sowie das Kartenspiel **Mau-Mau**; die Oberfläche ist im halbtransparenten Popup-Stil von Neverball gehalten, die Assets entstehen per Skript in Blender.
 
 ## Schach
 
@@ -28,13 +28,13 @@ Native, quelloffene Brettspielsammlung in C++20 mit [raylib](https://www.raylib.
 - **Darstellung:** einzelne gefaste Feldplättchen, geriffelte Steine, Damen als Doppelstein mit Krone, Ablagen für geschlagene Steine, 3 Brett-Designs
 - **Bedienung:** Stein wählen, dann Zielfeld (oder ziehen); bei verzweigten Schlagfolgen die Landefelder nacheinander anklicken. Steine mit Schlagzwang sind markiert
 
-## Klondike
+## Mau-Mau
 
-- **Spiel:** klassisches Solitär mit 52 Karten, wahlweise eine oder drei Karten vom Talon; der Talon darf beliebig oft durchgespielt werden
-- **Bedienung:** Karten und offene Folgen ziehen und ablegen, oder anklicken – sie gehen zum passenden Stapel. Rechtsklick legt direkt auf den Zielstapel, ein Klick auf den Talon (oder die Leertaste) zieht
-- **Komfort:** Zurücknehmen ohne Grenze, dasselbe Blatt neu beginnen, automatisches Fertigspielen sobald alle Karten offen sind
-- **Wertung:** Punkte wie beim bekannten Vorbild (+10 Zielstapel, +5 Ablage auf Spielstapel und Aufdecken, −15 vom Zielstapel zurück, −100 pro Talon-Durchlauf beim Einzelziehen), dazu Züge und Zeit
-- **Darstellung:** Kartentisch mit 4 Bespannungen und 5 Rückseitenfarben; Bube, Dame und König zeigen Springer, Dame und König aus dem Schach
+- **Spiel:** 32 Blatt, zwei Spieler. Farbe auf Farbe oder Wert auf Wert; Sieben lässt zwei ziehen (mit eigener Sieben weiterreichen), Acht lässt aussetzen, der Bube passt immer und wünscht eine Farbe. Handgröße 5–7 und „Bube auf Bube“ wählbar, gezählt werden die gewonnenen Runden
+- **Spielmodi:** gegen den Computer (3 Stufen) oder im Netzwerk
+- **Darstellung:** 3D-Brett wie bei den Brettspielen, frei drehbar, 4 Designs. Vorn und hinten ist in den Rahmen ein keilförmiger Sockel eingearbeitet, an dessen Schräge die Handkarten lehnen. Die Karten haben zwei Seiten: Wer um das Brett herumschaut, sieht von den Karten des Gegners statt des Bildes ein Fragezeichen. Bube, Dame und König zeigen die Schachfiguren der Sammlung
+- **Bedienung:** Handkarte anklicken legt sie, ein Klick auf den Talon (oder die Leertaste) zieht bzw. gibt nach dem Ziehen weiter. Spielbare Karten sind hervorgehoben
+- **Verdeckte Karten im Netz:** Der Host mischt, gibt und prüft; der Gast erfährt nur seine eigene Hand, die oberste Ablagekarte und die Kartenzahl des Gegners
 
 ## Bauen
 
@@ -42,7 +42,7 @@ Native, quelloffene Brettspielsammlung in C++20 mit [raylib](https://www.raylib.
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j4
 ./build/openboardgames
-ctest --test-dir build          # Schach: Perft + KI; Mühle: Regeln + KI; Dame: Perft, Regeln + KI; Klondike: Regeln
+ctest --test-dir build          # Schach: Perft + KI; Mühle: Regeln + KI; Dame: Perft, Regeln + KI; Mau-Mau: Regeln + KI
 ```
 
 raylib 5.5 wird beim Konfigurieren automatisch heruntergeladen und statisch gelinkt.
@@ -66,10 +66,11 @@ Unter `android/` liegt der bisherige, eigenständige Android-Port des reinen Sch
 Alle Modelle entstehen per Skript in Blender, pro Spiel eines:
 
 ```sh
-blender --background --factory-startup --python blender/make_chess_assets.py -- .   # Figuren (Staunton-Stil), Brettrahmen, Icon
+blender --background --factory-startup --python blender/make_chess_assets.py -- .   # Figuren (Staunton-Stil), Brettrahmen
 blender --background --factory-startup --python blender/make_mill_assets.py -- .    # Stein, Brett mit Fräsungen, Einlage, Rahmen mit Ablage
 blender --background --factory-startup --python blender/make_checkers_assets.py -- . # Stein, Dame, Feldplättchen, Rahmen mit Ablagen
-blender --background --factory-startup --python blender/make_klondike_assets.py -- . # Kartenatlas (ein Renderdurchgang, ca. 40 s), Tisch
+blender --background --factory-startup --python blender/make_maumau_assets.py -- .   # Kartenatlas (ein Renderdurchgang, ca. 30 s), Brett, Einlagen, Rahmen mit Kartensockeln
+blender --background --factory-startup --python blender/make_icon.py -- .            # Anwendungs-Icon aus den fertigen Assets: Schachkönig, Damestein, Ass
 ```
 
 Der Font ist DejaVu Sans Bold (siehe `assets/fonts/DejaVu-LICENSE.txt`).
@@ -89,7 +90,7 @@ Der Font ist DejaVu Sans Bold (siehe `assets/fonts/DejaVu-LICENSE.txt`).
 
 ## Netzwerkprotokoll
 
-Zeilenbasiert über TCP, Standard-Port 5555 für die ganze Sammlung. Jedes Spiel hat sein eigenes Protokoll: `src/games/chess/protocol.hpp` (unverändert Version 1, kompatibel zu chess3d-Clients), `src/games/mill/protocol.hpp` und `src/games/checkers/protocol.hpp`. Verbindungsaufbau, Lebenszeichen (`PING`), `CHAT`, `BYE` und `ERROR` übernimmt die gemeinsame Lobby (`src/shell/lobby.*`), alles andere das Spiel. Spiel und Version stehen im Handshake; verbinden sich zwei verschiedene Spiele oder Versionen, lehnt der Host mit einer Meldung ab. Empfangene Züge werden immer auf Legalität geprüft.
+Zeilenbasiert über TCP, Standard-Port 5555 für die ganze Sammlung. Jedes Spiel hat sein eigenes Protokoll: `src/games/chess/protocol.hpp` (unverändert Version 1, kompatibel zu chess3d-Clients), `src/games/mill/protocol.hpp`, `src/games/checkers/protocol.hpp` und `src/games/maumau/protocol.hpp`. Verbindungsaufbau, Lebenszeichen (`PING`), `CHAT`, `BYE` und `ERROR` übernimmt die gemeinsame Lobby (`src/shell/lobby.*`), alles andere das Spiel. Spiel und Version stehen im Handshake; verbinden sich zwei verschiedene Spiele oder Versionen, lehnt der Host mit einer Meldung ab. Empfangene Züge werden immer auf Legalität geprüft. Bei den Brettspielen führen beide Seiten die Partie und tauschen Züge aus; beim Kartenspiel führt sie der Host allein und schickt dem Gast nur dessen Sicht auf den Tisch.
 
 ## Projektstruktur
 
@@ -123,14 +124,16 @@ src/games/checkers/       Dame, in sich abgeschlossen
   view.*                  3D-Brett, Steine, Ablagen, Markierungen, Animationen
   module.*                Bildschirme, Spielablauf, HUD, Netzwerkpartie
   protocol.hpp            Netzwerkprotokoll
-src/games/klondike/       Klondike, in sich abgeschlossen
-  klondike.*              Karten, Stapel, Zugregeln, Wertung, Zurücknehmen
-  view.*                  Kartentisch, Karten aus dem Atlas, Schatten, Bewegung
-  module.*                Bildschirme, Spielablauf, Ziehen und Ablegen, HUD
+src/games/maumau/         Mau-Mau, in sich abgeschlossen
+  maumau.*                Karten, Zugregeln, Sicht eines Spielers auf den Tisch
+  ai.*                    Computergegner (sieht nur, was ein Spieler sieht)
+  view.*                  3D-Brett mit Kartensockeln, zweiseitige Karten aus dem Atlas, Bewegung
+  module.*                Bildschirme, Spielablauf, HUD, Netzwerkpartie
+  protocol.hpp            Netzwerkprotokoll
 assets/fonts, icon.png    Anwendung
 assets/games/<id>/        Modelle und Texturen des jeweiligen Spiels
 ```
 
 Ein neues Spiel ist ein Asset-Skript unter `blender/`, ein Verzeichnis unter `src/games/<id>/` mit einer `GameModule`-Klasse, einem Eintrag in `src/games/games.cpp` und seinen Quellen in `CMakeLists.txt`. Wie es intern aufgebaut ist, entscheidet das Spiel.
 
-Entwicklerhilfe: `openboardgames [--game <chess|mill|checkers|klondike>] [--scene <name>] --shot bild.png [--frames N]` rendert eine Szene im versteckten Fenster und speichert einen Screenshot (Szenen: Schach `newgame game pause mate promo closeup black network host join help`, Mühle `newgame game pause mill moving closeup network host join help`, Dame `newgame game pause kings closeup network host join help`, Klondike `newgame deal game draw3 drag pause won help`, überall `settings`). `--game <id>` allein startet direkt im Spiel.
+Entwicklerhilfe: `openboardgames [--game <chess|mill|checkers|maumau>] [--scene <name>] --shot bild.png [--frames N]` rendert eine Szene im versteckten Fenster und speichert einen Screenshot (Szenen: Schach `newgame game pause mate promo closeup black network host join help`, Mühle `newgame game pause mill moving closeup network host join help`, Dame `newgame game pause kings closeup network host join help`, Mau-Mau `newgame deal game many wish behind side closeup pause won network host join help`, dazu `autohost`/`autojoin`: zwei Instanzen spielen im Netz von selbst mehrere Runden, überall `settings`). `--game <id>` allein startet direkt im Spiel.
