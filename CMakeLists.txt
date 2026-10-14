@@ -19,6 +19,10 @@ if(ANDROID)
   # raylib erkennt die NDK-Toolchain nicht von selbst und baute sonst fuer den Desktop
   set(PLATFORM Android CACHE STRING "" FORCE)
 endif()
+if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+  # 32-Bit-Windows ist fuer aeltere Rechner da, deren Grafik oft kein OpenGL 3.3 kann
+  set(OPENGL_VERSION "2.1" CACHE STRING "" FORCE)
+endif()
 if(POLICY CMP0135)
   cmake_policy(SET CMP0135 NEW)
 endif()

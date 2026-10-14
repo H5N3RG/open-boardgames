@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 #include "raymath.h"
 #include "rlgl.h"
@@ -10,6 +11,8 @@ namespace {
 
 // Zwei Shader-Dialekte: Desktop-GL 3.3 und GLSL ES 1.00 (OpenGL ES 2.0, kennt
 // kein "#version 330"). Gewaehlt wird zur Laufzeit anhand der GL-Version.
+// Desktop-GL 2.1 (aeltere Windows-Rechner) nimmt die ES-Fassung mit
+// vorangestelltem "#version 120"; die Genauigkeitsangaben gelten nur unter GL_ES.
 const char* VS = R"(#version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
@@ -63,7 +66,9 @@ void main() {
 }
 )";
 
-const char* VS_ES = R"(precision highp float;
+const char* VS_ES = R"(#ifdef GL_ES
+precision highp float;
+#endif
 attribute vec3 vertexPosition;
 attribute vec2 vertexTexCoord;
 attribute vec3 vertexNormal;
@@ -84,10 +89,12 @@ void main() {
 }
 )";
 
-const char* FS_ES = R"(#ifdef GL_FRAGMENT_PRECISION_HIGH
+const char* FS_ES = R"(#ifdef GL_ES
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
+#endif
 #endif
 varying vec3 fragPos;
 varying vec2 fragTexCoord;
@@ -122,8 +129,15 @@ void main() {
 }  // namespace
 
 void LitShader::load() {
-    bool es = rlGetVersion() == RL_OPENGL_ES_20 || rlGetVersion() == RL_OPENGL_ES_30;
-    shader = es ? LoadShaderFromMemory(VS_ES, FS_ES) : LoadShaderFromMemory(VS, FS);
+    int gl = rlGetVersion();
+    if (gl == RL_OPENGL_ES_20 || gl == RL_OPENGL_ES_30) {
+        shader = LoadShaderFromMemory(VS_ES, FS_ES);
+    } else if (gl == RL_OPENGL_21) {
+        std::string vs = std::string("#version 120\n") + VS_ES, fs = std::string("#version 120\n") + FS_ES;
+        shader = LoadShaderFromMemory(vs.c_str(), fs.c_str());
+    } else {
+        shader = LoadShaderFromMemory(VS, FS);
+    }
     shader.locs[SHADER_LOC_MATRIX_MODEL] = GetShaderLocation(shader, "matModel");
     shader.locs[SHADER_LOC_MATRIX_NORMAL] = GetShaderLocation(shader, "matNormal");
     locViewPos_ = GetShaderLocation(shader, "viewPos");

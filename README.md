@@ -59,17 +59,23 @@ Ergebnis: `dist/OpenBoardgames-x86_64.AppImage`
 
 ## Windows
 
-Die Windows-Fassung entsteht unter Linux aus denselben Quellen, übersetzt mit MinGW-w64 (64 Bit, ab Windows 10):
+Die Windows-Fassung entsteht unter Linux aus denselben Quellen, übersetzt mit MinGW-w64. Es gibt sie in zwei Ausführungen, beide ab Windows 7:
+
+| Archiv | für | Grafik |
+|---|---|---|
+| `dist/OpenBoardgames-windows-x86_64.zip` | 64-Bit-Windows | OpenGL 3.3, wie unter Linux |
+| `dist/OpenBoardgames-windows-x86.zip` | 32-Bit-Windows und ältere Rechner | OpenGL 2.1 |
 
 ```sh
-packaging/build_windows.sh             # baut im Ubuntu-24.04-Container (podman/docker)
+packaging/build_windows.sh             # beide, im Ubuntu-24.04-Container (podman/docker)
+packaging/build_windows.sh --64        # nur 64 Bit (--32: nur 32 Bit)
 packaging/build_windows.sh --native    # ohne Container, mit dem MinGW-w64 des Hosts
 packaging/build_windows.sh --icon      # vorher das Symbol aus assets/icon.png neu erzeugen
 ```
 
-Ergebnis: `dist/OpenBoardgames-windows-x86_64.zip` mit einem Ordner aus `OpenBoardgames.exe` und `assets/`. Er läuft ohne Installation von jedem Ort; die exe braucht keine weiteren DLLs.
+Jedes Archiv enthält einen Ordner aus `OpenBoardgames.exe` und `assets/`. Er läuft ohne Installation von jedem Ort; die exe braucht keine weiteren DLLs.
 
-Was Windows eigen ist, steckt in `src/shell/platform_windows.cpp` und `packaging/windows/`: Einstellungen liegen unter `%APPDATA%\Open Boardgames`, gespeicherte Partien unter `Gespeicherte Spiele\Open Boardgames`. Bedienung und Aussehen entsprechen der Linux-Fassung.
+Was Windows eigen ist, steckt in `src/shell/platform_windows.cpp` und `packaging/windows/`: Einstellungen liegen unter `%APPDATA%\Open Boardgames`, gespeicherte Partien unter `Gespeicherte Spiele\Open Boardgames`. Bedienung und Aussehen entsprechen der Linux-Fassung; der 32-Bit-Build nutzt dieselben Shader wie Android, weil OpenGL 2.1 deren Sprachstand teilt.
 
 ## Android
 

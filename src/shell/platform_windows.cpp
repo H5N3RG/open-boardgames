@@ -29,6 +29,23 @@ std::string utf8(const fs::path& p) {
     return std::string(s.begin(), s.end());
 }
 
+// Vor Windows 10 1903 wirkt das Manifest nicht, und Dateifunktionen lesen
+// UTF-8 falsch. Ein Pfad mit Umlauten (etwa im Benutzernamen) weicht dann auf
+// seinen kurzen 8.3-Namen aus, der nur aus ASCII besteht.
+fs::path portable(const fs::path& p) {
+    const std::wstring& wide = p.native();
+    bool ascii = true;
+    for (wchar_t c : wide) ascii = ascii && c < 0x80;
+    if (ascii || GetACP() == CP_UTF8) return p;
+    DWORD n = GetShortPathNameW(wide.c_str(), nullptr, 0);
+    if (n == 0) return p;
+    std::wstring shortName(n, L'\0');
+    n = GetShortPathNameW(wide.c_str(), shortName.data(), n);
+    if (n == 0 || n >= shortName.size()) return p;
+    shortName.resize(n);
+    return shortName;
+}
+
 fs::path exeDir() {
     std::wstring buf(MAX_PATH, L'\0');
     for (;;) {
@@ -36,7 +53,7 @@ fs::path exeDir() {
         if (n == 0) return {};
         if (n < buf.size()) {
             buf.resize(n);
-            return fs::path(buf).parent_path();
+            return portable(fs::path(buf).parent_path());
         }
         buf.resize(buf.size() * 2);  // Pfad laenger als MAX_PATH
     }
@@ -45,7 +62,7 @@ fs::path exeDir() {
 std::string knownFolder(REFKNOWNFOLDERID id) {
     PWSTR raw = nullptr;
     fs::path dir;
-    if (SUCCEEDED(SHGetKnownFolderPath(id, KF_FLAG_CREATE, nullptr, &raw))) dir = fs::path(raw) / APP_DIR;
+    if (SUCCEEDED(SHGetKnownFolderPath(id, KF_FLAG_CREATE, nullptr, &raw))) dir = portable(raw) / APP_DIR;
     CoTaskMemFree(raw);
     return dir.empty() ? "." : utf8(dir);
 }

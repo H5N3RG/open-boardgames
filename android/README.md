@@ -38,6 +38,14 @@ gradle assembleDebug -Pandroid.injected.build.abi=x86_64
 Das APK liegt dann unter `app/build/intermediates/apk/debug/` und wird nicht
 nach `android/build/` kopiert.
 
+Ein Debug-Build verpackt inkrementell: Ersetzte Dateien hinterlassen ungenutzten
+Platz im APK, das so mit jedem Durchlauf wächst. Vor einer Weitergabe daher frisch
+verpacken:
+
+```sh
+rm -rf app/build/outputs/apk app/build/intermediates/apk && gradle assembleDebug
+```
+
 raylib wird beim ersten Konfigurieren heruntergeladen (einmal je Architektur).
 
 ## Was auf Android anders ist
