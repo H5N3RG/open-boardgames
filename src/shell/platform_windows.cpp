@@ -1,5 +1,5 @@
 // Windows: mitgelieferte Daten neben der exe, Einstellungen unter %APPDATA%,
-// Spielstaende und Exporte unter "Gespeicherte Spiele".
+// Spielstaende und Exporte unter "Gespeicherte Spiele" (XP: "Eigene Dateien").
 #include "platform.hpp"
 
 #define WIN32_LEAN_AND_MEAN
@@ -59,12 +59,22 @@ fs::path exeDir() {
     }
 }
 
-std::string knownFolder(REFKNOWNFOLDERID id) {
-    PWSTR raw = nullptr;
-    fs::path dir;
-    if (SUCCEEDED(SHGetKnownFolderPath(id, KF_FLAG_CREATE, nullptr, &raw))) dir = portable(raw) / APP_DIR;
-    CoTaskMemFree(raw);
-    return dir.empty() ? "." : utf8(dir);
+// Ordner des Nutzers; SHGetKnownFolderPath gibt es erst ab Vista, unter XP
+// springt SHGetFolderPathW mit dem alten Ordnerkennzeichen ein.
+std::string knownFolder(REFKNOWNFOLDERID id, int xpFolder) {
+    using KnownFolderPath = HRESULT(WINAPI*)(REFKNOWNFOLDERID, DWORD, HANDLE, PWSTR*);
+    static const auto known = reinterpret_cast<KnownFolderPath>(
+        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"shell32.dll"), "SHGetKnownFolderPath")));
+    fs::path base;
+    if (known) {
+        PWSTR raw = nullptr;
+        if (SUCCEEDED(known(id, KF_FLAG_CREATE, nullptr, &raw))) base = raw;
+        CoTaskMemFree(raw);
+    } else {
+        wchar_t buf[MAX_PATH];
+        if (SUCCEEDED(SHGetFolderPathW(nullptr, xpFolder | CSIDL_FLAG_CREATE, nullptr, SHGFP_TYPE_CURRENT, buf))) base = buf;
+    }
+    return base.empty() ? "." : utf8(portable(base) / APP_DIR);
 }
 }  // namespace
 
@@ -82,8 +92,8 @@ std::string assetDir() {
     return "assets";
 }
 
-std::string configDir() { return knownFolder(FOLDERID_RoamingAppData); }
-std::string dataDir() { return knownFolder(FOLDERID_SavedGames); }
+std::string configDir() { return knownFolder(FOLDERID_RoamingAppData, CSIDL_APPDATA); }
+std::string dataDir() { return knownFolder(FOLDERID_SavedGames, CSIDL_PERSONAL); }  // XP: Eigene Dateien
 
 std::string legacySettingsFile() { return ""; }  // die Vorgaengeranwendung gab es unter Windows nicht
 

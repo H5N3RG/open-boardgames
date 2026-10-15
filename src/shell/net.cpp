@@ -81,6 +81,23 @@ bool connectSettled(int fd) {
     timeval none{0, 0};
     return select(0, nullptr, &writable, &failed, &none) > 0;
 }
+// Adresse als Text; inet_ntop gibt es erst ab Vista, getnameinfo schon unter XP
+void ntop(int family, const void* addr, char* buf, size_t len) {
+    sockaddr_storage ss{};
+    int size;
+    if (family == AF_INET) {
+        auto* a = (sockaddr_in*)&ss;
+        a->sin_family = AF_INET;
+        std::memcpy(&a->sin_addr, addr, sizeof a->sin_addr);
+        size = sizeof *a;
+    } else {
+        auto* a = (sockaddr_in6*)&ss;
+        a->sin6_family = AF_INET6;
+        std::memcpy(&a->sin6_addr, addr, sizeof a->sin6_addr);
+        size = sizeof *a;
+    }
+    getnameinfo((const sockaddr*)&ss, size, buf, DWORD(len), nullptr, 0, NI_NUMERICHOST);
+}
 #else
 const int NO_SIGNAL = MSG_NOSIGNAL;
 
@@ -100,6 +117,7 @@ bool connectSettled(int fd) {
     pollfd p{fd, POLLOUT, 0};
     return ::poll(&p, 1, 0) > 0;
 }
+void ntop(int family, const void* addr, char* buf, size_t len) { inet_ntop(family, addr, buf, socklen_t(len)); }
 #endif
 
 void setNoDelay(int fd) {
@@ -109,13 +127,13 @@ void setNoDelay(int fd) {
 std::string addrToString(const sockaddr* sa) {
     char buf[INET6_ADDRSTRLEN] = "?";
     if (sa->sa_family == AF_INET)
-        inet_ntop(AF_INET, &((const sockaddr_in*)sa)->sin_addr, buf, sizeof buf);
+        ntop(AF_INET, &((const sockaddr_in*)sa)->sin_addr, buf, sizeof buf);
     else if (sa->sa_family == AF_INET6) {
         auto* a6 = (const sockaddr_in6*)sa;
         if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr))
-            inet_ntop(AF_INET, &a6->sin6_addr.s6_addr[12], buf, sizeof buf);
+            ntop(AF_INET, &a6->sin6_addr.s6_addr[12], buf, sizeof buf);
         else
-            inet_ntop(AF_INET6, &a6->sin6_addr, buf, sizeof buf);
+            ntop(AF_INET6, &a6->sin6_addr, buf, sizeof buf);
     }
     return buf;
 }
@@ -133,16 +151,20 @@ bool Connection::host(int port) {
     close();
     error_.clear();
     startup();
-    // Dual-Stack-Socket: nimmt IPv6 und IPv4 an
+    // Dual-Stack-Socket: nimmt IPv6 und IPv4 an. Wo es den nicht gibt (Windows
+    // XP), bliebe ein reiner IPv6-Socket fuer IPv4-Gegner unerreichbar; dann IPv4.
     int fd = int(socket(AF_INET6, SOCK_STREAM, 0));
     bool v6 = fd >= 0;
+    int zero = 0;
+    if (v6 && setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, (const char*)&zero, sizeof zero) != 0) {
+        closeSocket(fd);
+        v6 = false;
+    }
     if (!v6) fd = int(socket(AF_INET, SOCK_STREAM, 0));
     if (fd < 0) { fail("socket: " + errorText(lastError())); return false; }
-    int zero = 0;
     claimPort(fd);
     int rc;
     if (v6) {
-        setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, (const char*)&zero, sizeof zero);
         sockaddr_in6 a{};
         a.sin6_family = AF_INET6;
         a.sin6_addr = in6addr_any;

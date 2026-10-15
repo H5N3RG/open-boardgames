@@ -20,7 +20,8 @@ if(ANDROID)
   set(PLATFORM Android CACHE STRING "" FORCE)
 endif()
 if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
-  # 32-Bit-Windows ist fuer aeltere Rechner da, deren Grafik oft kein OpenGL 3.3 kann
+  # 32-Bit-Windows ist fuer aeltere Rechner bis zurueck zu XP da, deren Grafik
+  # oft kein OpenGL 3.3 kann
   set(OPENGL_VERSION "2.1" CACHE STRING "" FORCE)
 endif()
 if(POLICY CMP0135)
@@ -51,6 +52,9 @@ if(ANDROID)
   list(APPEND SHELL_SOURCES src/shell/platform_android.cpp)
 elseif(WIN32)
   list(APPEND SHELL_SOURCES src/shell/platform_windows.cpp)
+  if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+    list(APPEND SHELL_SOURCES src/shell/platform_windows_xp.c)  # 32 Bit laeuft auch unter XP
+  endif()
 else()
   list(APPEND SHELL_SOURCES src/shell/platform_linux.cpp)
 endif()
@@ -107,6 +111,9 @@ elseif(WIN32)
   add_executable(openboardgames WIN32 ${APP_SOURCES} packaging/windows/openboardgames.rc)
   set_target_properties(openboardgames PROPERTIES OUTPUT_NAME OpenBoardgames)
   target_include_directories(openboardgames PRIVATE packaging/windows)  # Symbol und Manifest fuer windres
+  if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+    set_source_files_properties(packaging/windows/openboardgames.rc PROPERTIES COMPILE_DEFINITIONS OBG_XP)
+  endif()
   target_link_libraries(openboardgames PRIVATE raylib Threads::Threads ws2_32 iphlpapi shell32 ole32 uuid)
   # Eine exe ohne Begleit-DLLs: Laufzeitbibliotheken statisch einbinden
   target_link_options(openboardgames PRIVATE -static)

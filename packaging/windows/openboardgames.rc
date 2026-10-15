@@ -1,3 +1,7 @@
 // Ressourcen der Windows-exe: Symbol und Manifest
 1 ICON "openboardgames.ico"
+#ifdef OBG_XP
+1 24 "openboardgames-xp.manifest"
+#else
 1 24 "openboardgames.manifest"
+#endif

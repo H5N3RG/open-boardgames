@@ -59,12 +59,12 @@ Ergebnis: `dist/OpenBoardgames-x86_64.AppImage`
 
 ## Windows
 
-Die Windows-Fassung entsteht unter Linux aus denselben Quellen, übersetzt mit MinGW-w64. Es gibt sie in zwei Ausführungen, beide ab Windows 7:
+Die Windows-Fassung entsteht unter Linux aus denselben Quellen, übersetzt mit MinGW-w64. Es gibt sie in zwei Ausführungen:
 
 | Archiv | für | Grafik |
 |---|---|---|
-| `dist/OpenBoardgames-windows-x86_64.zip` | 64-Bit-Windows | OpenGL 3.3, wie unter Linux |
-| `dist/OpenBoardgames-windows-x86.zip` | 32-Bit-Windows und ältere Rechner | OpenGL 2.1 |
+| `dist/OpenBoardgames-windows-x86_64.zip` | 64-Bit-Windows ab 7 | OpenGL 3.3, wie unter Linux |
+| `dist/OpenBoardgames-windows-x86.zip` | Windows XP bis 11, ältere Rechner | OpenGL 2.1 |
 
 ```sh
 packaging/build_windows.sh             # beide, im Ubuntu-24.04-Container (podman/docker)
@@ -75,7 +75,17 @@ packaging/build_windows.sh --icon      # vorher das Symbol aus assets/icon.png n
 
 Jedes Archiv enthält einen Ordner aus `OpenBoardgames.exe` und `assets/`. Er läuft ohne Installation von jedem Ort; die exe braucht keine weiteren DLLs.
 
-Was Windows eigen ist, steckt in `src/shell/platform_windows.cpp` und `packaging/windows/`: Einstellungen liegen unter `%APPDATA%\Open Boardgames`, gespeicherte Partien unter `Gespeicherte Spiele\Open Boardgames`. Bedienung und Aussehen entsprechen der Linux-Fassung; der 32-Bit-Build nutzt dieselben Shader wie Android, weil OpenGL 2.1 deren Sprachstand teilt.
+Was Windows eigen ist, steckt in `src/shell/platform_windows.cpp` und `packaging/windows/`: Einstellungen liegen unter `%APPDATA%\Open Boardgames`, gespeicherte Partien unter `Gespeicherte Spiele\Open Boardgames` (XP: `Eigene Dateien\Open Boardgames`). Bedienung und Aussehen entsprechen der Linux-Fassung; der 32-Bit-Build nutzt dieselben Shader wie Android, weil OpenGL 2.1 deren Sprachstand teilt.
+
+### Windows XP
+
+Der 32-Bit-Build läuft auch unter XP (SP3) mit einer Grafikkarte, deren Treiber OpenGL 2.1 kann. Dafür weicht er zur Laufzeit auf Funktionen aus, die es schon unter XP gab, und bringt Ersatz für zwei Funktionen mit, die Bibliotheken der Toolchain sonst fest aus Vista importieren (`src/shell/platform_windows_xp.c`). Netzwerkpartien mit allen anderen Fassungen funktionieren, weil alle aus denselben Quellen stammen.
+
+Ob die exe nur Funktionen importiert, die XP kennt, prüft ein Skript gegen die System-DLLs eines echten XP (aus `C:\WINDOWS\system32` kopiert; Wine taugt dafür nicht):
+
+```sh
+packaging/windows/check_xp_imports.py build-windows-i686/OpenBoardgames.exe <ordner-mit-xp-dlls>
+```
 
 ## Android
 
