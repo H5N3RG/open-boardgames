@@ -22,7 +22,9 @@ android {
 
         externalNativeBuild {
             cmake {
-                arguments '-DANDROID_STL=c++_shared', '-DBUILD_SHARED_LIBS=OFF'
+                // Das NDK r27 richtet 64-Bit-Bibliotheken sonst nur fuer 4 KiB aus.
+                arguments '-DANDROID_STL=c++_shared', '-DBUILD_SHARED_LIBS=OFF',
+                          '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
                 // arm64: echte Geraete. x86_64: Emulatoren und Waydroid ohne ARM-Uebersetzung.
                 abiFilters 'arm64-v8a', 'x86_64'
             }
