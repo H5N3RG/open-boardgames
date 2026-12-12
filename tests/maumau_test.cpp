@@ -1,10 +1,12 @@
 // Tests fuer Mau-Mau: Geben, Zugregeln, Sonderkarten, Nachmischen, Spielende, Computergegner.
 #include <cstdio>
+#include <limits>
 #include <random>
 #include <set>
 
 #include "../src/games/maumau/ai.hpp"
 #include "../src/games/maumau/maumau.hpp"
+#include "../src/games/maumau/protocol.hpp"
 
 using namespace maumau;
 
@@ -171,6 +173,20 @@ int main() {
         Table t = g.view(1);
         CHECK(t.hand == g.hands[1] && t.oppCount == 5 && t.top == g.top() && t.stockCount == 21 && !t.myTurn,
               "Sicht: eigene Hand, vom Gegner nur die Anzahl");
+        CHECK(validNetworkState(t, t.myTurn ? 1 : 0, t.drew ? 1 : 0), "Netzwerkzustand: gültiger Tisch wird akzeptiert");
+        Table bad = t;
+        bad.stockCount = std::numeric_limits<int>::max();
+        CHECK(!validNetworkState(bad, 0, 0), "Netzwerkzustand: übergroßer Talon wird abgelehnt");
+        bad = t;
+        bad.discardCount = std::numeric_limits<int>::max();
+        CHECK(!validNetworkState(bad, 0, 0), "Netzwerkzustand: übergroße Ablage wird abgelehnt");
+        bad = t;
+        bad.pending = std::numeric_limits<int>::max();
+        CHECK(!validNetworkState(bad, 0, 0), "Netzwerkzustand: übergroße Strafkartenzahl wird abgelehnt");
+        bad = t;
+        bad.stockCount--;
+        CHECK(!validNetworkState(bad, 0, 0), "Netzwerkzustand: unmögliche Kartenzahl wird abgelehnt");
+        CHECK(!validNetworkState(t, 2, 0), "Netzwerkzustand: ungültiges Zugflag wird abgelehnt");
     }
     {
         // Computer gegen Computer: jede Partie endet, keine Karte geht verloren

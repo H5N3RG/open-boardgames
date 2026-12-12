@@ -476,16 +476,19 @@ void MauMauModule::handleNetLine(const std::string& line) {
             if (c) t.hand.push_back(*c);
         }
         auto topCard = parseCard(top);
-        if (!ok || (!topCard && top != "-")) {
+        int wishSuit = wish == "-" ? -1 : suitByCode(wish);
+        int winnerSeat = winner == "-" ? -1 : winner == "0" ? 0 : winner == "1" ? 1 : -2;
+        t.top = topCard.value_or(NO_CARD);
+        t.wish = wishSuit;
+        t.winner = winnerSeat;
+        if (!ok || !topCard || (wish != "-" && wishSuit < 0) || winnerSeat < -1 ||
+            !validNetworkState(t, myTurn, drew)) {
             lobby.send("ERROR Unlesbarer Spielstand");
             lobby.fail(i18n::tr("Unlesbaren Spielstand vom Host empfangen"));
             return;
         }
-        t.top = topCard.value_or(NO_CARD);
-        t.wish = suitByCode(wish);
         t.myTurn = myTurn != 0;
         t.drew = drew != 0;
-        t.winner = winner == "0" ? 0 : winner == "1" ? 1 : -1;
         setTable(std::move(t), table.top == NO_CARD);  // der erste Stand einer Runde ist das Geben
     } else if (mode == Mode::Host && (cmd == "PLAY" || cmd == "DRAW" || cmd == "PASS")) {
         Move m{cmd == "PLAY" ? Move::PLAY : cmd == "DRAW" ? Move::DRAW : Move::PASS, NO_CARD, -1};
