@@ -38,6 +38,14 @@ gradle assembleDebug -Pandroid.injected.build.abi=x86_64
 Das APK liegt dann unter `app/build/intermediates/apk/debug/` und wird nicht
 nach `android/build/` kopiert.
 
+Der GitHub-Actions-Release-Workflow baut ein ARM64-Release-APK und signiert es
+mit dem Projekt-Keystore. Dafür müssen in den Repository-Secrets
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` und
+`ANDROID_KEY_PASSWORD` gesetzt sein. `ANDROID_KEYSTORE_BASE64` ist der
+base64-kodierte vorhandene Keystore, zum Beispiel erzeugt mit
+`base64 -w0 release-keystore.jks`. Den Keystore und Passwörter niemals ins
+Repository einchecken oder im Chat teilen.
+
 Ein Debug-Build verpackt inkrementell: Ersetzte Dateien hinterlassen ungenutzten
 Platz im APK, das so mit jedem Durchlauf wächst. Vor einer Weitergabe daher frisch
 verpacken:
