@@ -1,184 +1,187 @@
 # Open Boardgames
 
-Native, quelloffene Brettspielsammlung in C++20 mit [raylib](https://www.raylib.com/): eine Anwendung, eine Oberfläche, mehrere Spiele. Die Spiele teilen sich das Dach, nicht die Engine – Ziele und Leitlinien stehen in [`ROADMAP.md`](ROADMAP.md). Enthalten sind **Schach**, **Mühle** und **Dame** in 3D sowie das Kartenspiel **Mau-Mau**; die Oberfläche ist im halbtransparenten Popup-Stil von Neverball gehalten, die Assets entstehen per Skript in Blender.
+A native, open-source board game collection written in C++20 with [raylib](https://www.raylib.com/): one application, one interface, multiple games. The games share an application shell, not a game engine. See [`ROADMAP.md`](ROADMAP.md) for the project's goals and guidelines. The collection includes 3D **Chess**, **Nine Men's Morris**, and **Checkers**, plus the card game **Mau-Mau**. The interface uses translucent, Neverball-style popups, and the assets are generated with Blender scripts.
 
-## Schach
+## Chess
 
-- **Spielmodi:** zwei Spieler am selben Rechner, gegen den Computer (5 Stufen von Anfänger bis Meister) oder über das Netzwerk (TCP, IPv4/IPv6)
-- **Vollständige Regeln:** Rochade, en passant, Umwandlung mit Auswahl, Schach/Matt/Patt, 50-Züge-Regel, dreifache Wiederholung, ungenügendes Material
-- **Bedenkzeiten:** ohne Uhr, Bullet, Blitz, Schnellschach, Klassisch (mit Inkrement)
-- **Netzwerkspiel:** Chat, Remisangebot, Aufgabe, Revanche mit Farbwechsel, Verbindungsüberwachung
-- **Darstellung:** Spiegelungen im Brett, weiche Schatten, Zug-Animationen, 4 Brett- und 4 Figuren-Designs
-- **Bedienung:** Menüs per Maus und Tastatur, Zugliste mit Figurensymbolen, Zug zurücknehmen, PGN-Export nach `~/.local/share/openboardgames/games/chess/partien/`
-- Einstellungen: `~/.config/openboardgames/settings.ini` (Anwendung) und `~/.config/openboardgames/games/chess/settings.ini` (Schach); vorhandene chess3d-Einstellungen werden beim ersten Start übernommen
+- **Game modes:** two players on the same computer, against the computer (5 levels from beginner to master), or over the network (TCP, IPv4/IPv6)
+- **Full rules:** castling, en passant, promotion with a choice of piece, check, checkmate, stalemate, the fifty-move rule, threefold repetition, and insufficient material
+- **Time controls:** no clock, bullet, blitz, rapid, and classical (with increment)
+- **Network play:** chat, draw offers, resignation, rematches with colors swapped, and connection monitoring
+- **Graphics:** board reflections, soft shadows, move animations, 4 board designs, and 4 piece sets
+- **Controls:** mouse and keyboard menus, a move list with piece symbols, undo, and PGN export to `~/.local/share/openboardgames/games/chess/partien/`
+- **Settings:** `~/.config/openboardgames/settings.ini` (application) and `~/.config/openboardgames/games/chess/settings.ini` (chess). Existing chess3d settings are imported on first launch.
 
-## Mühle
+## Nine Men's Morris
 
-- **Spielmodi:** zwei Spieler am selben Rechner oder gegen den Computer (5 Stufen)
-- **Regeln:** Setzen, Ziehen, Springen mit drei Steinen (abschaltbar), Steine in geschlossenen Mühlen sind geschützt; verloren hat, wer weniger als drei Steine hat oder eingeschlossen ist; unentschieden bei dreifacher Stellungswiederholung oder 50 Zügen ohne Mühle
-- **Darstellung:** Brett mit gefrästen Linien, Steinablage im Rahmen, 3 Brett-Designs, Zugliste (`d2`, `d2-d3`, mit Schlag `d2-d3xa1`)
-- Bedienung wie beim Schach: Stein oder Punkt anklicken, Steine auch ziehen; nach einer Mühle den zu nehmenden Stein anklicken
-- **Netzwerkspiel:** Host/Beitreten über TCP wie beim Schach, mit Chat, Remisangebot, Aufgabe und Revanche mit Farbwechsel
+- **Game modes:** two players on the same computer or against the computer (5 levels)
+- **Rules:** place and move pieces, or fly when down to three pieces (can be disabled). Pieces in completed mills are protected. A player loses if they have fewer than three pieces or no legal move. Threefold repetition or 50 moves without forming a mill results in a draw.
+- **Graphics:** a board with routed lines, a piece tray built into the frame, 3 board designs, and a move list (`d2`, `d2-d3`, or `d2-d3xa1` for a capture)
+- **Controls:** as in chess, click a piece or a point, or drag a piece. After forming a mill, click the piece you want to remove.
+- **Network play:** host or join over TCP as in chess, with chat, draw offers, resignation, and rematches with colors swapped
 
-## Dame
+## Checkers
 
-- **Variante:** Deutsche Dame auf 8×8, Weiß beginnt. Steine ziehen und schlagen nur vorwärts, die Dame zieht und schlägt diagonal beliebig weit. Schlagzwang; eine Schlagfolge muss beendet werden, die längste muss nicht gewählt werden. Die Umwandlung beendet den Zug
-- **Spielmodi:** zwei Spieler am selben Rechner, gegen den Computer (5 Stufen) oder über das Netzwerk mit Chat, Remisangebot, Aufgabe und Revanche
-- **Spielende:** verloren hat, wer keinen Zug mehr hat; unentschieden bei dreifacher Stellungswiederholung oder 40 Zügen ohne Schlag und Steinzug
-- **Darstellung:** einzelne gefaste Feldplättchen, geriffelte Steine, Damen als Doppelstein mit Krone, Ablagen für geschlagene Steine, 3 Brett-Designs
-- **Bedienung:** Stein wählen, dann Zielfeld (oder ziehen); bei verzweigten Schlagfolgen die Landefelder nacheinander anklicken. Steine mit Schlagzwang sind markiert
+- **Variant:** German checkers on an 8×8 board, with White moving first. Men move and capture only forward. Kings can move and capture any distance along a diagonal. Captures are mandatory. Once a capture sequence starts, it must be completed, but players do not have to choose the longest sequence. Promotion ends the turn.
+- **Game modes:** two players on the same computer, against the computer (5 levels), or over the network with chat, draw offers, resignation, and rematches
+- **End of game:** a player loses if they have no legal move. Threefold repetition or 40 moves without a capture or a move by an uncrowned piece results in a draw.
+- **Graphics:** individual beveled tiles, ridged pieces, kings shown as two stacked pieces with a crown, trays for captured pieces, and 3 board designs
+- **Controls:** select a piece, then click its destination or drag it there. If a capture sequence branches, click the landing squares in order. Pieces that can make a mandatory capture are highlighted.
 
 ## Mau-Mau
 
-- **Spiel:** 32 Blatt, zwei Spieler. Farbe auf Farbe oder Wert auf Wert; Sieben lässt zwei ziehen (mit eigener Sieben weiterreichen), Acht lässt aussetzen, der Bube passt immer und wünscht eine Farbe. Handgröße 5–7 und „Bube auf Bube“ wählbar, gezählt werden die gewonnenen Runden
-- **Spielmodi:** gegen den Computer (3 Stufen) oder im Netzwerk
-- **Darstellung:** 3D-Brett wie bei den Brettspielen, frei drehbar, 4 Designs. Vorn und hinten ist in den Rahmen ein keilförmiger Sockel eingearbeitet, an dessen Schräge die Handkarten lehnen. Die Karten haben zwei Seiten: Wer um das Brett herumschaut, sieht von den Karten des Gegners statt des Bildes ein Fragezeichen. Bube, Dame und König zeigen die Schachfiguren der Sammlung
-- **Bedienung:** Handkarte anklicken legt sie, ein Klick auf den Talon (oder die Leertaste) zieht bzw. gibt nach dem Ziehen weiter. Spielbare Karten sind hervorgehoben
-- **Verdeckte Karten im Netz:** Der Host mischt, gibt und prüft; der Gast erfährt nur seine eigene Hand, die oberste Ablagekarte und die Kartenzahl des Gegners
+- **Rules:** two players use a 32-card deck. Match the suit or rank. A seven makes the next player draw two unless they pass it on with another seven. An eight skips the next player's turn. A jack can be played on any card and lets you choose the next suit. The starting hand size (5–7 cards) and whether a jack can be played on another jack are configurable. The score is the number of rounds won.
+- **Game modes:** against the computer (3 levels) or over the network
+- **Graphics:** a freely rotatable 3D board with 4 designs. Wedge-shaped rests built into the front and back of the frame hold the cards at an angle. You can look around the board, but your opponent's cards show question marks from the other side. Jacks, queens, and kings feature chess pieces from the collection.
+- **Controls:** click a card in your hand to play it. Click the draw pile or press Space to draw or end your turn after drawing. Playable cards are highlighted.
+- **Hidden cards in network play:** the host shuffles, deals, and validates moves. The guest sees only their own hand, the top card of the discard pile, and the number of cards in the opponent's hand.
 
-## Bauen
+## Build
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j4
 ./build/openboardgames
-ctest --test-dir build          # Schach: Perft + KI; Mühle: Regeln + KI; Dame: Perft, Regeln + KI; Mau-Mau: Regeln + KI
+ctest --test-dir build          # Chess: perft + AI; Morris: rules + AI; Checkers: perft, rules + AI; Mau-Mau: rules + AI
 ```
 
-raylib 5.5 wird beim Konfigurieren automatisch heruntergeladen und statisch gelinkt.
+CMake automatically downloads raylib 5.5 at configure time and links it statically.
 
 ## AppImage
 
 ```sh
-packaging/build_appimage.sh            # baut im Ubuntu-22.04-Container (podman/docker), läuft ab glibc 2.35
-packaging/build_appimage.sh --native   # ohne Container, mit dem Host-Compiler
-packaging/build_appimage.sh --assets   # vorher Modelle und Icon mit Blender neu erzeugen
+packaging/build_appimage.sh            # Build in an Ubuntu 22.04 container (Podman/Docker); requires glibc 2.35 or later to run
+packaging/build_appimage.sh --native   # Build without a container, using the host compiler
+packaging/build_appimage.sh --assets   # Regenerate the models and icon in Blender first
 ```
 
-Ergebnis: `dist/OpenBoardgames-x86_64.AppImage`
+Output: `dist/OpenBoardgames-x86_64.AppImage`
 
 ## Windows
 
-Die Windows-Fassung entsteht unter Linux aus denselben Quellen, übersetzt mit MinGW-w64. Es gibt sie in zwei Ausführungen:
+The Windows builds are cross-compiled on Linux from the same source with MinGW-w64. Two builds are available:
 
-| Archiv | für | Grafik |
+| Archive | Target | Graphics |
 |---|---|---|
-| `dist/OpenBoardgames-windows-x86_64.zip` | 64-Bit-Windows ab 7 | OpenGL 3.3, wie unter Linux |
-| `dist/OpenBoardgames-windows-x86.zip` | Windows XP bis 11, ältere Rechner | OpenGL 2.1 |
+| `dist/OpenBoardgames-windows-x86_64.zip` | 64-bit Windows 7 or later | OpenGL 3.3, as on Linux |
+| `dist/OpenBoardgames-windows-x86.zip` | Windows XP through 11, including older hardware | OpenGL 2.1 |
 
 ```sh
-packaging/build_windows.sh             # beide, im Ubuntu-24.04-Container (podman/docker)
-packaging/build_windows.sh --64        # nur 64 Bit (--32: nur 32 Bit)
-packaging/build_windows.sh --native    # ohne Container, mit dem MinGW-w64 des Hosts
-packaging/build_windows.sh --icon      # vorher das Symbol aus assets/icon.png neu erzeugen
+packaging/build_windows.sh             # Build both in an Ubuntu 24.04 container (Podman/Docker)
+packaging/build_windows.sh --64        # Build only 64-bit (--32: build only 32-bit)
+packaging/build_windows.sh --native    # Build without a container, using the host's MinGW-w64
+packaging/build_windows.sh --icon      # Regenerate the icon from assets/icon.png first
 ```
 
-Jedes Archiv enthält einen Ordner aus `OpenBoardgames.exe` und `assets/`. Er läuft ohne Installation von jedem Ort; die exe braucht keine weiteren DLLs.
+Each archive contains a folder with `OpenBoardgames.exe` and `assets/`. You can run it from any location without installing it. The executable needs no additional DLLs.
 
-Was Windows eigen ist, steckt in `src/shell/platform_windows.cpp` und `packaging/windows/`: Einstellungen liegen unter `%APPDATA%\Open Boardgames`, gespeicherte Partien unter `Gespeicherte Spiele\Open Boardgames` (XP: `Eigene Dateien\Open Boardgames`). Bedienung und Aussehen entsprechen der Linux-Fassung; der 32-Bit-Build nutzt dieselben Shader wie Android, weil OpenGL 2.1 deren Sprachstand teilt.
+Windows-specific code lives in `src/shell/platform_windows.cpp` and `packaging/windows/`. Settings are stored in `%APPDATA%\Open Boardgames`; saved games go in `Saved Games\Open Boardgames` (`Gespeicherte Spiele\Open Boardgames` on German Windows), or `My Documents\Open Boardgames` (`Eigene Dateien\Open Boardgames`) on XP. The controls and visuals match the Linux version. The 32-bit build uses the same shaders as Android because OpenGL 2.1 supports their shader language version.
 
 ### Windows XP
 
-Der 32-Bit-Build läuft auch unter XP (SP3) mit einer Grafikkarte, deren Treiber OpenGL 2.1 kann. Dafür weicht er zur Laufzeit auf Funktionen aus, die es schon unter XP gab, und bringt Ersatz für zwei Funktionen mit, die Bibliotheken der Toolchain sonst fest aus Vista importieren (`src/shell/platform_windows_xp.c`). Netzwerkpartien mit allen anderen Fassungen funktionieren, weil alle aus denselben Quellen stammen.
+The 32-bit build also runs on Windows XP SP3 with a graphics driver that supports OpenGL 2.1. At runtime, it falls back to functions available on XP. It also provides replacements for two functions that toolchain libraries would otherwise import directly from Vista (`src/shell/platform_windows_xp.c`). All builds can play together over the network because they use the same source code.
 
-Ob die exe nur Funktionen importiert, die XP kennt, prüft ein Skript gegen die System-DLLs eines echten XP (aus `C:\WINDOWS\system32` kopiert; Wine taugt dafür nicht):
+A script checks that the executable imports only functions available on XP. Use system DLLs copied from `C:\WINDOWS\system32` on a real XP installation; Wine's DLLs are not suitable for this check.
 
 ```sh
-packaging/windows/check_xp_imports.py build-windows-i686/OpenBoardgames.exe <ordner-mit-xp-dlls>
+packaging/windows/check_xp_imports.py build-windows-i686/OpenBoardgames.exe <folder-with-xp-dlls>
 ```
 
 ## Android
 
-Die Android-App wird aus denselben Quellen (`src/`) und Daten (`assets/`) gebaut wie die Desktop-Fassung; unter `android/` liegt nur die Verpackung (Gradle-Projekt, Manifest, Activity, Icon). Was sich unterscheidet, steckt in der Plattformschicht (`src/shell/platform_android.cpp`): Bedienung per Touch mit eigenen Schaltflächen, Hoch- und Querformat, Texteingabe über die Bildschirmtastatur, Netzwerkpartien überstehen den Wechsel in eine andere App.
+The Android app uses the same source code (`src/`) and assets (`assets/`) as the desktop version. The `android/` directory contains only the packaging files (Gradle project, manifest, activity, and icon). The platform layer (`src/shell/platform_android.cpp`) handles touch controls with dedicated buttons, portrait and landscape layouts, and text input through the on-screen keyboard. Network games stay connected when you switch to another app.
 
 ```sh
-cd android && gradle assembleDebug     # Ergebnis: android/build/openboardgames-<version>-debug.apk
+cd android && gradle assembleDebug     # Output: android/build/openboardgames-<version>-debug.apk
 ```
 
-Voraussetzungen und Einzelheiten: `android/README.md`.
+See [`android/README.md`](android/README.md) for requirements and details.
 
 ## Assets
 
-Alle Modelle entstehen per Skript in Blender, pro Spiel eines:
+All models are generated with Blender scripts, one per game:
 
 ```sh
-blender --background --factory-startup --python blender/make_chess_assets.py -- .   # Figuren (Staunton-Stil), Brettrahmen
-blender --background --factory-startup --python blender/make_mill_assets.py -- .    # Stein, Brett mit Fräsungen, Einlage, Rahmen mit Ablage
-blender --background --factory-startup --python blender/make_checkers_assets.py -- . # Stein, Dame, Feldplättchen, Rahmen mit Ablagen
-blender --background --factory-startup --python blender/make_maumau_assets.py -- .   # Kartenatlas (ein Renderdurchgang, ca. 30 s), Brett, Einlagen, Rahmen mit Kartensockeln
-blender --background --factory-startup --python blender/make_icon.py -- .            # Anwendungs-Icon aus den fertigen Assets: Schachkönig, Damestein, Ass
+blender --background --factory-startup --python blender/make_chess_assets.py -- .   # Staunton-style pieces and board frame
+blender --background --factory-startup --python blender/make_mill_assets.py -- .    # Piece, routed board, inlay, and frame with tray
+blender --background --factory-startup --python blender/make_checkers_assets.py -- . # Man, king, tiles, and frame with trays
+blender --background --factory-startup --python blender/make_maumau_assets.py -- .   # Card atlas (one render pass, about 30 s), board, inlays, and frame with card rests
+blender --background --factory-startup --python blender/make_icon.py -- .            # App icon from the finished assets: chess king, checker, and ace
 ```
 
-Der Font ist DejaVu Sans Bold (siehe `assets/fonts/DejaVu-LICENSE.txt`).
+The font is DejaVu Sans Bold (see `assets/fonts/DejaVu-LICENSE.txt`).
 
-## Steuerung (Schach)
+## Controls (Chess)
 
-| Eingabe | Aktion |
+| Input | Action |
 |---|---|
-| Linksklick / Ziehen | Figur wählen und ziehen |
-| Rechte oder mittlere Maustaste, Pfeiltasten, WASD | Kamera drehen |
-| Mausrad, Bild↑/↓ | Zoom |
-| F / C | Brett drehen / Kamera zurücksetzen |
-| U, Strg+Z | Zug zurücknehmen (nicht im Netzwerkspiel) |
-| M | Zugliste ein/aus |
-| Enter, T | Chat (Netzwerk) |
-| Esc | Menü |
+| Left-click / drag | Select and move a piece |
+| Right or middle mouse button, arrow keys, WASD | Rotate the camera |
+| Mouse wheel, Page Up/Page Down | Zoom |
+| F / C | Flip the board / reset the camera |
+| U, Ctrl+Z | Undo a move (not available in network play) |
+| M | Toggle the move list |
+| Enter, T | Open chat (network play) |
+| Esc | Open the menu |
 
-## Netzwerkprotokoll
+## Network protocol
 
-Zeilenbasiert über TCP, Standard-Port 5555 für die ganze Sammlung. Jedes Spiel hat sein eigenes Protokoll: `src/games/chess/protocol.hpp` (unverändert Version 1, kompatibel zu chess3d-Clients), `src/games/mill/protocol.hpp`, `src/games/checkers/protocol.hpp` und `src/games/maumau/protocol.hpp`. Verbindungsaufbau, Lebenszeichen (`PING`), `CHAT`, `BYE` und `ERROR` übernimmt die gemeinsame Lobby (`src/shell/lobby.*`), alles andere das Spiel. Spiel und Version stehen im Handshake; verbinden sich zwei verschiedene Spiele oder Versionen, lehnt der Host mit einer Meldung ab. Empfangene Züge werden immer auf Legalität geprüft. Bei den Brettspielen führen beide Seiten die Partie und tauschen Züge aus; beim Kartenspiel führt sie der Host allein und schickt dem Gast nur dessen Sicht auf den Tisch.
+The collection uses a line-based TCP protocol on port 5555 by default. Each game has its own protocol: `src/games/chess/protocol.hpp` (still version 1 and compatible with chess3d clients), `src/games/mill/protocol.hpp`, `src/games/checkers/protocol.hpp`, and `src/games/maumau/protocol.hpp`. The shared lobby (`src/shell/lobby.*`) handles connection setup, heartbeats (`PING`), `CHAT`, `BYE`, and `ERROR`. Each game handles the rest. The handshake identifies the game and protocol version. If they do not match, the host rejects the connection with an explanation. Incoming moves are always checked for legality. In board games, both sides maintain the game state and exchange moves. In Mau-Mau, the host maintains the game state and sends the guest only what they are allowed to see.
 
-## Projektstruktur
+## Project structure
 
 ```
-src/main.cpp              Programmstart
-src/shell/                Anwendung: Fenster, Spielauswahl, Einstellungen, Dialoge, Meldungen
-  game_module.hpp         Vertrag zwischen Anwendung und Spiel (Lebenszyklus, Einstellungsreiter)
-  shell.*                 Hauptschleife, Spielauswahl, Dienste für Spiele
-  gui.*                   Neverball-artige Sofortmodus-GUI
-  render3d.*              beleuchteter Shader, Orbit-Kamera, Markierungs-Texturen für 3D-Spiele
-  hud.*                   HUD-Bausteine: Spielerkästen, Statuszeile, Zugliste, Hinweis, Chat-Eingabe
-  lobby.*                 Netzwerk-Lobby: Verbindungsmenü, Warten/Verbinden, Überwachung, Chat
-  audio.*  net.*  ini.*   Klangeffekte, TCP-Transport (zeilenbasiert), key=value-Dateien
-  platform.*              Orte für Assets, Einstellungen, Daten (pro Plattform eine platform_*.cpp)
-src/games/games.cpp       Liste der Spiele
-src/games/chess/          Schach, in sich abgeschlossen
-  chess.*                 Regeln, Zuggenerator, SAN/PGN
-  ai.*                    Alpha-Beta-Suche (PVS, TT, Quiescence) im Hintergrund-Thread
-  render.*                3D-Szene, Shader, Spiegelungen, Animationen, Kamera
-  module.*                Bildschirme, Spielablauf, HUD, Netzwerkpartie
-  protocol.hpp            Netzwerkprotokoll
-src/games/mill/           Mühle, in sich abgeschlossen
-  mill.*                  Brett, Zugregeln, Spielverlauf, Notation
-  ai.*                    Alpha-Beta-Suche im Hintergrund-Thread
-  view.*                  3D-Brett, Steine, Ablage, Markierungen, Animationen
-  module.*                Bildschirme, Spielablauf, HUD, Netzwerkpartie
-  protocol.hpp            Netzwerkprotokoll
-src/games/checkers/       Dame, in sich abgeschlossen
-  checkers.*              Brett, Zugregeln (Schlagfolgen), Spielverlauf, Notation
-  ai.*                    Alpha-Beta-Suche im Hintergrund-Thread
-  view.*                  3D-Brett, Steine, Ablagen, Markierungen, Animationen
-  module.*                Bildschirme, Spielablauf, HUD, Netzwerkpartie
-  protocol.hpp            Netzwerkprotokoll
-src/games/maumau/         Mau-Mau, in sich abgeschlossen
-  maumau.*                Karten, Zugregeln, Sicht eines Spielers auf den Tisch
-  ai.*                    Computergegner (sieht nur, was ein Spieler sieht)
-  view.*                  3D-Brett mit Kartensockeln, zweiseitige Karten aus dem Atlas, Bewegung
-  module.*                Bildschirme, Spielablauf, HUD, Netzwerkpartie
-  protocol.hpp            Netzwerkprotokoll
-assets/fonts, icon.png    Anwendung
-assets/games/<id>/        Modelle und Texturen des jeweiligen Spiels
+src/main.cpp              Application entry point
+src/shell/                Application shell: window, game selection, settings, dialogs, notifications
+  game_module.hpp         Interface between the application and games (lifecycle, settings tabs)
+  shell.*                 Main loop, game selection, and shared services for games
+  gui.*                   Neverball-style immediate-mode GUI
+  render3d.*              Lighting shader, orbit camera, and highlight textures for 3D games
+  hud.*                   HUD components: player panels, status line, move list, hints, chat input
+  lobby.*                 Network lobby: connection menu, waiting/connecting, monitoring, chat
+  audio.*  net.*  ini.*   Sound effects, line-based TCP transport, and key=value files
+  platform.*              Asset, settings, and data paths (one platform_*.cpp per platform)
+src/games/games.cpp       List of games
+src/games/chess/          Self-contained chess module
+  chess.*                 Rules, move generation, SAN/PGN
+  ai.*                    Alpha-beta search (PVS, TT, quiescence) on a background thread
+  render.*                3D scene, shaders, reflections, animations, camera
+  module.*                Screens, gameplay, HUD, network play
+  protocol.hpp            Network protocol
+src/games/mill/           Self-contained Nine Men's Morris module
+  mill.*                  Board, move rules, game progression, notation
+  ai.*                    Alpha-beta search on a background thread
+  view.*                  3D board, pieces, tray, highlights, animations
+  module.*                Screens, gameplay, HUD, network play
+  protocol.hpp            Network protocol
+src/games/checkers/       Self-contained checkers module
+  checkers.*              Board, move rules (capture sequences), game progression, notation
+  ai.*                    Alpha-beta search on a background thread
+  view.*                  3D board, pieces, trays, highlights, animations
+  module.*                Screens, gameplay, HUD, network play
+  protocol.hpp            Network protocol
+src/games/maumau/         Self-contained Mau-Mau module
+  maumau.*                Cards, move rules, player-specific view of the table
+  ai.*                    Computer opponent (sees only what a player can see)
+  view.*                  3D board with card rests, two-sided cards from the atlas, animations
+  module.*                Screens, gameplay, HUD, network play
+  protocol.hpp            Network protocol
+assets/fonts, icon.png    Application assets
+assets/games/<id>/        Models and textures for each game
 ```
 
-Ein neues Spiel ist ein Asset-Skript unter `blender/`, ein Verzeichnis unter `src/games/<id>/` mit einer `GameModule`-Klasse, einem Eintrag in `src/games/games.cpp` und seinen Quellen in `CMakeLists.txt`. Wie es intern aufgebaut ist, entscheidet das Spiel.
+To add a game, create an asset script in `blender/` and a directory under `src/games/<id>/` with a `GameModule` class. Register the game in `src/games/games.cpp` and add its source files to `CMakeLists.txt`. Each game defines its own internal structure.
 
-Entwicklerhilfe: `openboardgames [--game <chess|mill|checkers|maumau>] [--scene <name>] --shot bild.png [--frames N]` rendert eine Szene im versteckten Fenster und speichert einen Screenshot (Szenen: Schach `newgame game pause mate promo closeup black network host join help`, Mühle `newgame game pause mill moving closeup network host join help`, Dame `newgame game pause kings closeup network host join help`, Mau-Mau `newgame deal game many wish behind side closeup pause won network host join help`, dazu `autohost`/`autojoin`: zwei Instanzen spielen im Netz von selbst mehrere Runden, überall `settings`). `--game <id>` allein startet direkt im Spiel.
+For development, `openboardgames [--game <chess|mill|checkers|maumau>] [--scene <name>] --shot bild.png [--frames N]` renders a scene in a hidden window and saves a screenshot. Available scenes:
 
-### Language / Sprache
+- Chess: `newgame game pause mate promo closeup black network host join help`
+- Nine Men's Morris: `newgame game pause mill moving closeup network host join help`
+- Checkers: `newgame game pause kings closeup network host join help`
+- Mau-Mau: `newgame deal game many wish behind side closeup pause won network host join help`
+- `autohost` and `autojoin` let two instances play several rounds over the network automatically. `settings` is available for all games.
 
-The display settings offer System (Auto), Deutsch and English. Auto uses the
-local device's UI locale (German if available, English otherwise). A manual
-choice is stored in settings.ini and takes precedence over the device locale.
-Network commands and saved game formats are unchanged. Existing player names
-are preserved. Already displayed notifications and generated player labels may
-retain their previous language until a new game is started.
+Use `--game <id>` on its own to launch directly into that game.
+
+### Language
+
+The display settings offer System (Auto), Deutsch and English. Auto uses the local device's UI locale (German if available, English otherwise). A manual choice is stored in `settings.ini` and takes precedence over the device locale. Network commands and saved game formats are unchanged. Existing player names are preserved. Already displayed notifications and generated player labels may retain their previous language until a new game is started.
