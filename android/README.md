@@ -83,3 +83,5 @@ Die Touch-Oberfläche lässt sich auch im Linux-Build einschalten:
 ```sh
 OBG_TOUCH=1 OBG_DENSITY=1.3 ./build/openboardgames --size 540x1200
 ```
+
+Nur ARM64 (normal installierbare APK): beim Gradle-Aufruf `-PobgAndroidAbis=arm64-v8a` anhaengen. Nicht `android.injected.build.abi` verwenden; der IDE-Parameter markiert die APK als `testOnly`.

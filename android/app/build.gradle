@@ -5,6 +5,12 @@ plugins {
 // Quellen, Assets und Versionsnummer sind dieselben wie beim Desktop-Build:
 // alles kommt aus der Repo-Wurzel, hier liegt nur die Android-Verpackung.
 def repoRoot = file('../..')
+// Overridable for normal release APKs, without Android Studio's test-only build flags.
+def selectedAbis = providers.gradleProperty('obgAndroidAbis')
+        .orElse('arm64-v8a,x86_64').get().split(',').collect { it.trim() }
+if (!selectedAbis || !selectedAbis.every { it in ['arm64-v8a', 'x86_64'] }) {
+    throw new GradleException('obgAndroidAbis must be arm64-v8a, x86_64, or both')
+}
 def appVersion = (new File(repoRoot, 'CMakeLists.txt').text =~ /project\(openboardgames VERSION (\d+)\.(\d+)\.(\d+)/)[0]
 
 android {
@@ -26,7 +32,7 @@ android {
                 arguments '-DANDROID_STL=c++_shared', '-DBUILD_SHARED_LIBS=OFF',
                           '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
                 // arm64: echte Geraete. x86_64: Emulatoren und Waydroid ohne ARM-Uebersetzung.
-                abiFilters 'arm64-v8a', 'x86_64'
+                abiFilters(*selectedAbis)
             }
         }
     }
