@@ -173,3 +173,12 @@ assets/games/<id>/        Modelle und Texturen des jeweiligen Spiels
 Ein neues Spiel ist ein Asset-Skript unter `blender/`, ein Verzeichnis unter `src/games/<id>/` mit einer `GameModule`-Klasse, einem Eintrag in `src/games/games.cpp` und seinen Quellen in `CMakeLists.txt`. Wie es intern aufgebaut ist, entscheidet das Spiel.
 
 Entwicklerhilfe: `openboardgames [--game <chess|mill|checkers|maumau>] [--scene <name>] --shot bild.png [--frames N]` rendert eine Szene im versteckten Fenster und speichert einen Screenshot (Szenen: Schach `newgame game pause mate promo closeup black network host join help`, Mühle `newgame game pause mill moving closeup network host join help`, Dame `newgame game pause kings closeup network host join help`, Mau-Mau `newgame deal game many wish behind side closeup pause won network host join help`, dazu `autohost`/`autojoin`: zwei Instanzen spielen im Netz von selbst mehrere Runden, überall `settings`). `--game <id>` allein startet direkt im Spiel.
+
+### Language / Sprache
+
+The display settings offer System (Auto), Deutsch and English. Auto uses the
+local device's UI locale (German if available, English otherwise). A manual
+choice is stored in settings.ini and takes precedence over the device locale.
+Network commands and saved game formats are unchanged. Existing player names
+are preserved. Already displayed notifications and generated player labels may
+retain their previous language until a new game is started.

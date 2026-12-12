@@ -1,3 +1,4 @@
+#include "shell/i18n.hpp"
 #include "shell.hpp"
 
 #include <algorithm>
@@ -12,7 +13,7 @@ namespace {
 // Widget-IDs der Shell; Spiele nutzen IDs unterhalb von SHELL_ID_BASE.
 enum {
     B_SETTINGS = SHELL_ID_BASE, B_QUIT, B_BACK, B_OK,
-    T_FULLSCREEN, T_VSYNC, T_MSAA, S_ALPHA, S_VOLUME,
+    T_FULLSCREEN, T_VSYNC, T_MSAA, S_ALPHA, S_VOLUME, C_LANGUAGE,
     B_TAB = SHELL_ID_BASE + 100,   // + Reiterindex
     B_GAME = SHELL_ID_BASE + 200,  // + Spielindex
 };
@@ -80,7 +81,7 @@ bool Shell::launch(const GameInfo& g) {
     auto module = g.create();
     if (!module || !module->start(*this)) {
         if (module) module->stop();
-        message("Fehler", g.name + " konnte nicht gestartet werden.");
+        message(i18n::tr("Fehler"), std::string(g.id == "checkers" && i18n::english ? "Checkers" : i18n::tr(g.name.c_str())) + i18n::tr(" konnte nicht gestartet werden."));
         return false;
     }
     active_ = std::move(module);
@@ -109,7 +110,7 @@ void Shell::run() {
 
     if (!startGame.empty()) {
         auto it = std::find_if(games_.begin(), games_.end(), [&](const GameInfo& g) { return g.id == startGame; });
-        if (it == games_.end()) message("Fehler", "Unbekanntes Spiel: " + startGame);
+        if (it == games_.end()) message(i18n::tr("Fehler"), i18n::tr("Unbekanntes Spiel: ") + startGame);
         else if (launch(*it) && !startScene.empty()) active_->debugScene(startScene);
     }
     if (startScene == "settings") openSettings();
@@ -170,10 +171,10 @@ void Shell::runCollection() {
     gui::Menu m("collection");
     m.title("Open Boardgames").label(std::string("Version ") + OBG_VERSION, gui::col::DIM, 18).space(10);
     for (size_t i = 0; i < games_.size(); i++) {
-        m.button(B_GAME + int(i), games_[i].name);
-        if (!games_[i].tagline.empty()) m.label(games_[i].tagline, gui::col::DIM, 16);
+        m.button(B_GAME + int(i), games_[i].id == "checkers" && i18n::english ? "Checkers" : i18n::tr(games_[i].name.c_str()));
+        if (!games_[i].tagline.empty()) m.label(i18n::tr(games_[i].tagline), gui::col::DIM, 16);
     }
-    m.space(10).button(B_SETTINGS, "Einstellungen").button(B_QUIT, "Beenden").width(460);
+    m.space(10).button(B_SETTINGS, i18n::tr("Einstellungen")).button(B_QUIT, i18n::tr("Beenden")).width(460);
     int r = m.run();
     if (r >= B_GAME && r < B_GAME + int(games_.size())) launch(games_[r - B_GAME]);
     else if (r == B_SETTINGS) openSettings();
@@ -181,27 +182,29 @@ void Shell::runCollection() {
 }
 
 void Shell::runSettings() {
-    std::vector<std::string> tabs(SHELL_TABS, SHELL_TABS + SHELL_TAB_COUNT);
+    std::vector<std::string> tabs;
+    for (auto tab : SHELL_TABS) tabs.emplace_back(i18n::tr(tab));
     if (active_)
         for (auto& t : active_->settingsTabs()) tabs.push_back(t);
     settingsTab_ = std::clamp(settingsTab_, 0, int(tabs.size()) - 1);
 
     gui::Menu m("settings");
-    m.title("Einstellungen");
+    m.title(i18n::tr("Einstellungen"));
     for (int i = 0; i < int(tabs.size()); i++)
         m.button(B_TAB + i, i == settingsTab_ ? "• " + tabs[i] + " •" : tabs[i], true, i > 0, 22);
     m.space(4);
     if (settingsTab_ == 0) {
+        m.choice(C_LANGUAGE, i18n::tr("Sprache"), {"System (Auto)", "Deutsch", "English"}, &cfg_.language);
         if (platform::windowed())
-            m.toggle(T_FULLSCREEN, "Vollbild", &cfg_.fullscreen).toggle(T_VSYNC, "V-Sync", &cfg_.vsync);
-        m.toggle(T_MSAA, "Kantenglättung", &cfg_.msaa)
-            .slider(S_ALPHA, "Menü-Deckkraft", &cfg_.uiAlpha, 0.2f, 0.95f, 0.05f);
+            m.toggle(T_FULLSCREEN, i18n::tr("Vollbild"), &cfg_.fullscreen).toggle(T_VSYNC, "V-Sync", &cfg_.vsync);
+        m.toggle(T_MSAA, i18n::tr("Kantenglättung"), &cfg_.msaa)
+            .slider(S_ALPHA, i18n::tr("Menü-Deckkraft"), &cfg_.uiAlpha, 0.2f, 0.95f, 0.05f);
     } else if (settingsTab_ == 1) {
-        m.slider(S_VOLUME, "Lautstärke", &cfg_.volume, 0.0f, 1.0f, 0.05f);
+        m.slider(S_VOLUME, i18n::tr("Lautstärke"), &cfg_.volume, 0.0f, 1.0f, 0.05f);
     } else {
         active_->buildSettingsTab(settingsTab_ - SHELL_TAB_COUNT, m);
     }
-    m.space(8).button(B_BACK, "Zurück").width(720);
+    m.space(8).button(B_BACK, i18n::tr("Zurück")).width(720);
     int r = m.run();
     if (r >= B_TAB && r < B_TAB + int(tabs.size())) {
         settingsTab_ = r - B_TAB;
@@ -217,12 +220,13 @@ void Shell::runSettings() {
 
 void Shell::applySetting(int id) {
     switch (id) {
+        case C_LANGUAGE: i18n::configure(cfg_.language, platform::systemLanguage()); cfg_.save(); break;
         case T_FULLSCREEN: ToggleBorderlessWindowed(); break;
         case T_VSYNC:
             if (cfg_.vsync) { SetWindowState(FLAG_VSYNC_HINT); SetTargetFPS(0); }
             else { ClearWindowState(FLAG_VSYNC_HINT); SetTargetFPS(240); }
             break;
-        case T_MSAA: toast("Kantenglättung wirkt nach einem Neustart", gui::col::DIM); break;
+        case T_MSAA: toast(i18n::tr("Kantenglättung wirkt nach einem Neustart"), gui::col::DIM); break;
         case S_ALPHA: gui::setPanelAlpha(cfg_.uiAlpha); break;
         case S_VOLUME: sfx::setVolume(cfg_.volume); sfx::play(sfx::MOVE); break;
         default: break;

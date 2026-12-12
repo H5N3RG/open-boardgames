@@ -1,3 +1,4 @@
+#include "shell/i18n.hpp"
 // Muehlemodul: Bildschirme, Spielablauf, HUD, Netzwerk- und KI-Anbindung.
 #include "module.hpp"
 
@@ -43,7 +44,7 @@ public:
     void stop() override;
     void update(float dt) override;
     void draw() override;
-    std::vector<std::string> settingsTabs() const override { return {"Mühle"}; }
+    std::vector<std::string> settingsTabs() const override { return {i18n::tr("Mühle")}; }
     void buildSettingsTab(int tab, gui::Menu& m) override;
     void debugScene(const std::string& name) override;
 
@@ -113,8 +114,8 @@ bool MillModule::start(Shell& sh) {
     cfg.load(cfgDir());
     NetLobby::Hooks hooks;
     hooks.hostOptions = [this](gui::Menu& m) {
-        m.choice(C_COLOR, "Deine Farbe", {"Weiß (beginnt)", "Schwarz", "Zufall"}, &cfg.colorChoice)
-            .toggle(T_FLYING, "Springen mit drei Steinen", &cfg.flying);
+        m.choice(C_COLOR, i18n::tr("Deine Farbe"), {i18n::tr("Weiß (beginnt)"), i18n::tr("Schwarz"), i18n::tr("Zufall")}, &cfg.colorChoice)
+            .toggle(T_FLYING, i18n::tr("Springen mit drei Steinen"), &cfg.flying);
     };
     hooks.hello = [this] { return std::string("HELLO ") + PROTOCOL_TAG + " " + shell->settings().playerName; };
     hooks.line = [this](const std::string& line) { handleNetLine(line); };
@@ -124,7 +125,7 @@ bool MillModule::start(Shell& sh) {
     std::string assetDir = shell->assetDir("mill");
     if (!view.init(assetDir)) {
         TraceLog(LOG_ERROR, "Assets nicht gefunden in %s", assetDir.c_str());
-        shell->message("Fehler", "3D-Modelle nicht gefunden: " + assetDir);
+        shell->message(i18n::tr("Fehler"), i18n::tr("3D-Modelle nicht gefunden: ") + assetDir);
     }
     view.camera.autoOrbit = true;
     demo.reset();
@@ -195,11 +196,11 @@ void MillModule::startGame(Mode m, int humanSide, bool flying) {
     rules.flying = flying;
     game.reset(rules);
     if (m == Mode::Local) {
-        names[SIDE_WHITE] = SIDE_NAME[SIDE_WHITE];
-        names[SIDE_BLACK] = SIDE_NAME[SIDE_BLACK];
+        names[SIDE_WHITE] = i18n::tr(SIDE_NAME[SIDE_WHITE]);
+        names[SIDE_BLACK] = i18n::tr(SIDE_NAME[SIDE_BLACK]);
     } else if (m == Mode::Computer) {
         names[localSide] = shell->settings().playerName;
-        names[localSide ^ 1] = std::string("Computer (") + LEVELS[aiLevel].name + ")";
+        names[localSide ^ 1] = std::string("Computer (") + i18n::tr(LEVELS[aiLevel].name) + ")";
     }
     rematchRequested = rematchOffered = false;
     selected = -1;
@@ -434,12 +435,12 @@ void MillModule::draw() {
 
 void MillModule::buildSettingsTab(int, gui::Menu& m) {
     std::vector<std::string> themes;
-    for (int i = 0; i < THEME_COUNT; i++) themes.push_back(THEMES[i].name);
-    m.choice(C_THEME, "Brett", themes, &cfg.theme)
-        .toggle(T_SHADOW, "Schatten", &cfg.shadows)
-        .toggle(T_LEGAL, "Mögliche Züge zeigen", &cfg.showLegal)
-        .toggle(T_MOVELIST, "Zugliste", &cfg.showMoveList)
-        .choice(C_ANIM, "Animationen", {"Langsam", "Normal", "Schnell", "Aus"}, &cfg.animSpeed);
+    for (int i = 0; i < THEME_COUNT; i++) themes.push_back(i18n::tr(THEMES[i].name));
+    m.choice(C_THEME, i18n::tr("Brett"), themes, &cfg.theme)
+        .toggle(T_SHADOW, i18n::tr("Schatten"), &cfg.shadows)
+        .toggle(T_LEGAL, i18n::tr("Mögliche Züge zeigen"), &cfg.showLegal)
+        .toggle(T_MOVELIST, i18n::tr("Zugliste"), &cfg.showMoveList)
+        .choice(C_ANIM, i18n::tr("Animationen"), {i18n::tr("Langsam"), "Normal", i18n::tr("Schnell"), i18n::tr("Aus")}, &cfg.animSpeed);
 }
 
 void MillModule::runMenus() {
@@ -447,13 +448,13 @@ void MillModule::runMenus() {
     switch (screen) {
         case Screen::Main: {
             Menu m("mill-main");
-            m.title("Mühle")
+            m.title(i18n::tr("Mühle"))
                 .space(10)
-                .button(B_PLAY, "Spielen")
-                .button(B_NETWORK, "Netzwerkspiel")
-                .button(B_SETTINGS, "Einstellungen")
-                .button(B_HELP, "Regeln & Steuerung")
-                .button(B_LEAVE, "Zurück zur Sammlung")
+                .button(B_PLAY, i18n::tr("Spielen"))
+                .button(B_NETWORK, i18n::tr("Netzwerkspiel"))
+                .button(B_SETTINGS, i18n::tr("Einstellungen"))
+                .button(B_HELP, i18n::tr("Regeln & Steuerung"))
+                .button(B_LEAVE, i18n::tr("Zurück zur Sammlung"))
                 .width(420);
             switch (m.run()) {
                 case B_PLAY: screen = Screen::NewGame; break;
@@ -470,18 +471,18 @@ void MillModule::runMenus() {
         }
         case Screen::NewGame: {
             std::vector<std::string> levels;
-            for (int i = 0; i < LEVEL_COUNT; i++) levels.push_back(LEVELS[i].name);
+            for (int i = 0; i < LEVEL_COUNT; i++) levels.push_back(i18n::tr(LEVELS[i].name));
             Menu m("mill-newgame");
-            m.title("Neues Spiel")
-                .choice(C_MODE, "Spielmodus", {"Zwei Spieler (lokal)", "Gegen Computer"}, &cfg.mode);
+            m.title(i18n::tr("Neues Spiel"))
+                .choice(C_MODE, i18n::tr("Spielmodus"), {i18n::tr("Zwei Spieler (lokal)"), i18n::tr("Gegen Computer")}, &cfg.mode);
             if (cfg.mode == 1) {
-                m.choice(C_COLOR, "Deine Farbe", {"Weiß (beginnt)", "Schwarz", "Zufall"}, &cfg.colorChoice)
-                    .choice(C_LEVEL, "Spielstärke", levels, &cfg.aiLevel);
+                m.choice(C_COLOR, i18n::tr("Deine Farbe"), {i18n::tr("Weiß (beginnt)"), i18n::tr("Schwarz"), i18n::tr("Zufall")}, &cfg.colorChoice)
+                    .choice(C_LEVEL, i18n::tr("Spielstärke"), levels, &cfg.aiLevel);
             }
-            m.toggle(T_FLYING, "Springen mit drei Steinen", &cfg.flying)
+            m.toggle(T_FLYING, i18n::tr("Springen mit drei Steinen"), &cfg.flying)
                 .space(8)
-                .button(B_START, "Partie starten")
-                .button(B_BACK, "Zurück")
+                .button(B_START, i18n::tr("Partie starten"))
+                .button(B_BACK, i18n::tr("Zurück"))
                 .width(600);
             int r = m.run();
             if (r == B_START) {
@@ -494,24 +495,24 @@ void MillModule::runMenus() {
         }
         case Screen::Help: {
             Menu m("mill-help");
-            m.title("Regeln & Steuerung")
-                .label("Setzen: abwechselnd je neun Steine auf freie Punkte legen", gui::col::TEXT, 20)
-                .label("Ziehen: einen Stein entlang einer Linie zum Nachbarpunkt schieben", gui::col::TEXT, 20)
-                .label("Mühle: drei eigene Steine in einer Linie – ein gegnerischer Stein", gui::col::TEXT, 20)
-                .label("wird genommen (aus einer Mühle nur, wenn es keinen anderen gibt)", gui::col::TEXT, 20)
-                .label("Springen: mit nur noch drei Steinen auf jeden freien Punkt", gui::col::TEXT, 20)
-                .label("Verloren hat, wer weniger als drei Steine hat oder nicht ziehen kann", gui::col::TEXT, 20)
+            m.title(i18n::tr("Regeln & Steuerung"))
+                .label(i18n::tr("Setzen: abwechselnd je neun Steine auf freie Punkte legen"), gui::col::TEXT, 20)
+                .label(i18n::tr("Ziehen: einen Stein entlang einer Linie zum Nachbarpunkt schieben"), gui::col::TEXT, 20)
+                .label(i18n::tr("Mühle: drei eigene Steine in einer Linie – ein gegnerischer Stein"), gui::col::TEXT, 20)
+                .label(i18n::tr("wird genommen (aus einer Mühle nur, wenn es keinen anderen gibt)"), gui::col::TEXT, 20)
+                .label(i18n::tr("Springen: mit nur noch drei Steinen auf jeden freien Punkt"), gui::col::TEXT, 20)
+                .label(i18n::tr("Verloren hat, wer weniger als drei Steine hat oder nicht ziehen kann"), gui::col::TEXT, 20)
                 .space(6);
             if (platform::touch()) {
-                m.label("Punkt oder Stein antippen, Stein auch ziehen", gui::col::DIM, 18);
+                m.label(i18n::tr("Punkt oder Stein antippen, Stein auch ziehen"), gui::col::DIM, 18);
                 hud::touchHelp(m);
             } else {
-                m.label("Linksklick: Punkt oder Stein wählen, Stein auch ziehen", gui::col::DIM, 18)
-                    .label("Rechte Maustaste, Pfeiltasten, WASD: Kamera    Mausrad: Zoom", gui::col::DIM, 18)
-                    .label("F: Brett drehen    C: Kamera zurück    M: Zugliste    U: Zug zurück", gui::col::DIM, 18);
+                m.label(i18n::tr("Linksklick: Punkt oder Stein wählen, Stein auch ziehen"), gui::col::DIM, 18)
+                    .label(i18n::tr("Rechte Maustaste, Pfeiltasten, WASD: Kamera    Mausrad: Zoom"), gui::col::DIM, 18)
+                    .label(i18n::tr("F: Brett drehen    C: Kamera zurück    M: Zugliste    U: Zug zurück"), gui::col::DIM, 18);
             }
             m.space(8)
-                .button(B_BACK, "Zurück")
+                .button(B_BACK, i18n::tr("Zurück"))
                 .width(760);
             int r = m.run();
             if (r == B_BACK || r == gui::BACK) screen = Screen::Main;
@@ -534,15 +535,15 @@ void MillModule::runPopups() {
         case Popup::Pause: {
             bool net = mode == Mode::Network;
             Menu m("mill-pause");
-            m.title("Pause")
-                .button(B_RESUME, "Weiterspielen")
-                .button(B_UNDO, "Zug zurücknehmen", pending || (!net && !game.moves.empty()))
-                .button(B_DRAW, net ? "Unentschieden anbieten" : "Unentschieden vereinbaren",
+            m.title(i18n::tr("Pause"))
+                .button(B_RESUME, i18n::tr("Weiterspielen"))
+                .button(B_UNDO, i18n::tr("Zug zurücknehmen"), pending || (!net && !game.moves.empty()))
+                .button(B_DRAW, net ? i18n::tr("Unentschieden anbieten") : i18n::tr("Unentschieden vereinbaren"),
                         !game.over() && mode != Mode::Computer)
-                .button(B_RESIGN, "Aufgeben", !game.over())
-                .button(B_FLIP, "Brett drehen")
-                .button(B_SETTINGS, "Einstellungen")
-                .button(B_MAINMENU, net ? "Spiel verlassen" : "Hauptmenü")
+                .button(B_RESIGN, i18n::tr("Aufgeben"), !game.over())
+                .button(B_FLIP, i18n::tr("Brett drehen"))
+                .button(B_SETTINGS, i18n::tr("Einstellungen"))
+                .button(B_MAINMENU, net ? i18n::tr("Spiel verlassen") : i18n::tr("Hauptmenü"))
                 .width(460);
             switch (m.run()) {
                 case B_RESUME:
@@ -552,7 +553,7 @@ void MillModule::runPopups() {
                     popup = Popup::None;
                     if (net) {
                         lobby.send("DRAW_OFFER");
-                        toast("Unentschieden angeboten", gui::col::DIM);
+                        toast(i18n::tr("Unentschieden angeboten"), gui::col::DIM);
                     } else {
                         game.finish(Result::Draw, Reason::Agreement);
                         onGameOver();
@@ -566,25 +567,25 @@ void MillModule::runPopups() {
             break;
         }
         case Popup::GameOver: {
-            std::string sub = resultText(game.result);
+            std::string sub = i18n::tr(resultText(game.result));
             Color subColor = gui::col::TEXT;
             if (mode != Mode::Local && game.result != Result::Draw) {
                 bool won = (game.result == Result::WhiteWins) == (localSide == SIDE_WHITE);
-                sub = won ? "Du hast gewonnen!" : "Du hast verloren.";
+                sub = won ? i18n::tr("Du hast gewonnen!") : i18n::tr("Du hast verloren.");
                 subColor = won ? gui::col::GOOD : gui::col::WARN;
             }
             bool net = mode == Mode::Network;
             bool connected = lobby.connected();
-            std::string rematch = !net ? "Neue Partie" : rematchOffered ? "Revanche annehmen"
-                                : rematchRequested ? "Revanche angefragt…" : "Revanche anbieten";
+            std::string rematch = !net ? i18n::tr("Neue Partie") : rematchOffered ? i18n::tr("Revanche annehmen")
+                                : rematchRequested ? i18n::tr("Revanche angefragt…") : i18n::tr("Revanche anbieten");
             Menu m("mill-gameover");
-            m.title(std::string(reasonText(game.reason)) + "!")
+            m.title(std::string(i18n::tr(reasonText(game.reason))) + "!")
                 .label(sub, subColor, 30)
-                .label(std::to_string((game.moves.size() + 1) / 2) + " Züge", gui::col::DIM, 18)
+                .label(std::to_string((game.moves.size() + 1) / 2) + i18n::tr(" Züge"), gui::col::DIM, 18)
                 .space(8)
                 .button(B_REMATCH, rematch, !net || (connected && !rematchRequested))
-                .button(B_VIEW, "Brett ansehen")
-                .button(B_MAINMENU, "Hauptmenü")
+                .button(B_VIEW, i18n::tr("Brett ansehen"))
+                .button(B_MAINMENU, i18n::tr("Hauptmenü"))
                 .width(520);
             switch (m.run()) {
                 case B_REMATCH:
@@ -604,11 +605,11 @@ void MillModule::runPopups() {
         }
         case Popup::DrawOffer: {
             Menu m("mill-drawoffer");
-            m.title("Unentschieden?")
-                .label(names[localSide ^ 1] + " bietet Unentschieden an.")
+            m.title(i18n::tr("Unentschieden?"))
+                .label(names[localSide ^ 1] + i18n::tr(" bietet Unentschieden an."))
                 .space(8)
-                .button(B_ACCEPT, "Annehmen")
-                .button(B_DECLINE, "Ablehnen", true, true)
+                .button(B_ACCEPT, i18n::tr("Annehmen"))
+                .button(B_DECLINE, i18n::tr("Ablehnen"), true, true)
                 .width(480);
             int r = m.run();
             if (r == B_ACCEPT) {
@@ -662,7 +663,7 @@ void MillModule::handleNetLine(const std::string& line) {
             // anderes Spiel der Sammlung (Schach sendet nur eine Zahl) oder andere Version
             bool otherGame = tag.rfind("mill/", 0) != 0;
             lobby.send(otherGame ? "ERROR Hier wird Mühle gespielt" : "ERROR Inkompatible Version");
-            lobby.fail(otherGame ? "Der Gegner wollte ein anderes Spiel spielen" : "Gegner nutzt eine inkompatible Version");
+            lobby.fail(otherGame ? i18n::tr("Der Gegner wollte ein anderes Spiel spielen") : i18n::tr("Gegner nutzt eine inkompatible Version"));
             return;
         }
         int hostSide = cfg.colorChoice == 2 ? int(std::random_device{}() & 1) : cfg.colorChoice;
@@ -670,7 +671,7 @@ void MillModule::handleNetLine(const std::string& line) {
                   (cfg.flying ? "1" : "0") + " " + shell->settings().playerName);
         startGame(Mode::Network, hostSide, cfg.flying);
         names[localSide] = shell->settings().playerName;
-        names[localSide ^ 1] = name.empty() ? "Gast" : name;
+        names[localSide ^ 1] = name.empty() ? i18n::tr("Gast") : name;
         lobby.matchStarted(names[localSide ^ 1]);
         return;
     }
@@ -680,8 +681,8 @@ void MillModule::handleNetLine(const std::string& line) {
         in >> tag >> hostColor >> flying;
         std::string name = rest(40);
         if (tag != PROTOCOL_TAG) {
-            lobby.fail(tag.rfind("mill/", 0) == 0 ? "Host nutzt eine inkompatible Version"
-                                              : "Der Host spielt ein anderes Spiel");
+            lobby.fail(tag.rfind("mill/", 0) == 0 ? i18n::tr("Host nutzt eine inkompatible Version")
+                                              : i18n::tr("Der Host spielt ein anderes Spiel"));
             return;
         }
         startGame(Mode::Network, hostColor == "b" ? SIDE_WHITE : SIDE_BLACK, flying != 0);
@@ -699,7 +700,7 @@ void MillModule::handleNetLine(const std::string& line) {
         auto m = game.parse(text);
         if (!m) {
             lobby.send("ERROR Ungültiger Zug");
-            lobby.fail("Ungültiger Zug vom Gegner empfangen");
+            lobby.fail(i18n::tr("Ungültiger Zug vom Gegner empfangen"));
             return;
         }
         doMove(*m, true);
@@ -719,13 +720,13 @@ void MillModule::handleNetLine(const std::string& line) {
             onGameOver();
         }
     } else if (cmd == "DRAW_DECLINE") {
-        toast(names[localSide ^ 1] + " lehnt das Unentschieden ab", gui::col::DIM);
+        toast(names[localSide ^ 1] + i18n::tr(" lehnt das Unentschieden ab"), gui::col::DIM);
     } else if (cmd == "REMATCH") {
         if (rematchRequested) {
             startGame(Mode::Network, localSide ^ 1, game.rules.flying);
         } else {
             rematchOffered = true;
-            toast(names[localSide ^ 1] + " möchte eine Revanche", gui::col::FOCUS);
+            toast(names[localSide ^ 1] + i18n::tr(" möchte eine Revanche"), gui::col::FOCUS);
             sfx::play(sfx::NOTIFY);
         }
     }
@@ -740,10 +741,10 @@ void MillModule::drawHud() {
         hud::Player p;
         p.name = std::string(side == SIDE_WHITE ? "○ " : "● ") + names[side];
         p.active = !game.over() && game.st.side == side;
-        p.detail = "Brett: " + std::to_string(st.onBoard[side]);
-        if (st.inHand[side] > 0) p.detail = "Hand: " + std::to_string(st.inHand[side]) + "   ·   " + p.detail;
+        p.detail = i18n::tr("Brett: ") + std::to_string(st.onBoard[side]);
+        if (st.inHand[side] > 0) p.detail = i18n::tr("Hand: ") + std::to_string(st.inHand[side]) + "   ·   " + p.detail;
         int lost = STONES - st.onBoard[side] - st.inHand[side];
-        if (lost > 0) p.detail += "   ·   verloren: " + std::to_string(lost);
+        if (lost > 0) p.detail += i18n::tr("   ·   verloren: ") + std::to_string(lost);
         p.detailSize = 18;
         hud::playerBox(slot, p);
     };
@@ -755,26 +756,26 @@ void MillModule::drawHud() {
     int s = game.st.side;
     bool fly = game.st.flying(game.rules);
     if (game.over()) {
-        status = std::string(resultText(game.result)) + " – " + reasonText(game.reason);
+        status = std::string(i18n::tr(resultText(game.result))) + " – " + i18n::tr(reasonText(game.reason));
         sc = gui::col::FOCUS;
     } else if (mode == Mode::Computer && s != localSide) {
-        status = "Computer denkt nach" + std::string(1 + int(GetTime() * 3) % 3, '.');
+        status = i18n::tr("Computer denkt nach") + std::string(1 + int(GetTime() * 3) % 3, '.');
     } else if (mode == Mode::Network && s != localSide) {
-        status = names[localSide ^ 1] + " ist am Zug";
+        status = names[localSide ^ 1] + i18n::tr(" ist am Zug");
     } else if (pending) {
-        status = "Mühle! Nimm einen Stein";
+        status = i18n::tr("Mühle! Nimm einen Stein");
         sc = gui::col::FOCUS;
     } else if (mode == Mode::Local) {
-        status = std::string(SIDE_NAME[s]) + (game.st.placing() ? " setzt" : fly ? " springt" : " zieht");
+        status = std::string(i18n::tr(SIDE_NAME[s])) + (game.st.placing() ? i18n::tr(" setzt") : fly ? i18n::tr(" springt") : i18n::tr(" zieht"));
     } else {
-        status = game.st.placing() ? "Du setzt" : fly ? "Du springst" : "Du ziehst";
+        status = game.st.placing() ? i18n::tr("Du setzt") : fly ? i18n::tr("Du springst") : i18n::tr("Du ziehst");
     }
     hud::status(status, sc);
 
     if (cfg.showMoveList) hud::moveList(game.notation, 280);
 
-    std::string hint = "Esc: Menü   ·   Rechte Maustaste: Kamera";
-    if (mode == Mode::Network) hint += "   ·   Enter: Chat";
+    std::string hint = i18n::tr("Esc: Menü   ·   Rechte Maustaste: Kamera");
+    if (mode == Mode::Network) hint += i18n::tr("   ·   Enter: Chat");
     hud::Action tap = hud::controls(hint, mode == Mode::Network);
     if (popup == Popup::None && !blocked()) {
         if (tap == hud::Action::Menu) {

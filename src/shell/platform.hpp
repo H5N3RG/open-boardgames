@@ -6,6 +6,7 @@
 
 namespace platform {
 
+std::string systemLanguage();
 std::string assetDir();    // Wurzel der mitgelieferten Daten (fonts/, games/<id>/…)
 std::string configDir();   // Einstellungen
 std::string dataDir();     // vom Nutzer erzeugte Dateien (Spielstaende, Exporte)

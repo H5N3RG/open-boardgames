@@ -24,6 +24,7 @@ import android.widget.FrameLayout;
  * "Fertig" meldet nativeOnDone.
  */
 public class MainActivity extends NativeActivity {
+    public String systemLanguage() { return java.util.Locale.getDefault().getLanguage(); }
     // NativeActivity laedt die Bibliothek nur fuer ihren Einstiegspunkt; die
     // native-Methoden dieser Klasse brauchen zusaetzlich loadLibrary.
     static {

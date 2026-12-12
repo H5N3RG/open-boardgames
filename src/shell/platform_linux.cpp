@@ -77,4 +77,10 @@ std::string join(const std::string& dir, const std::string& rest) {
     return dir.empty() ? rest : dir + "/" + rest;
 }
 
+std::string systemLanguage() {
+    for (const char* key : {"LC_ALL", "LC_MESSAGES", "LANG"})
+        if (const char* value = std::getenv(key); value && *value) return value;
+    return {};
+}
+
 }  // namespace platform

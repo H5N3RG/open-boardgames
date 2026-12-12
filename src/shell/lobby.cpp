@@ -1,3 +1,4 @@
+#include "shell/i18n.hpp"
 #include "lobby.hpp"
 
 #include <algorithm>
@@ -49,7 +50,7 @@ void NetLobby::holdInBackground() {
 void NetLobby::host() {
     applyPort();
     if (!conn_.host(*port_)) {
-        shell_->message("Fehler", conn_.error());
+        shell_->message(i18n::tr("Fehler"), conn_.error());
         return;
     }
     localAddrs_ = net::Connection::localAddresses();
@@ -61,7 +62,7 @@ void NetLobby::host() {
 void NetLobby::join() {
     applyPort();
     if (!conn_.connect(*lastHost_, *port_)) {
-        shell_->message("Verbindung fehlgeschlagen", conn_.error());
+        shell_->message(i18n::tr("Verbindung fehlgeschlagen"), conn_.error());
         return;
     }
     helloSent_ = false;
@@ -97,7 +98,7 @@ void NetLobby::fail(const std::string& why) {
         if (hooks_.lost) hooks_.lost();
     } else {
         if (stage_ != Stage::Idle) stage_ = Stage::Menu;
-        shell_->message("Netzwerk", why);
+        shell_->message(i18n::tr("Netzwerk"), why);
     }
 }
 
@@ -107,19 +108,19 @@ bool NetLobby::runScreens() {
         case Stage::Idle: break;
         case Stage::Menu: {
             Menu m(key_ + "-network");
-            m.title("Netzwerkspiel")
-                .textField(F_NAME, "Dein Name", &shell_->settings().playerName, 20)
+            m.title(i18n::tr("Netzwerkspiel"))
+                .textField(F_NAME, i18n::tr("Dein Name"), &shell_->settings().playerName, 20)
                 .textField(F_PORT, "Port", &portStr_, 5, true)
                 .space(6)
-                .label("Spiel eröffnen", gui::col::FOCUS, 22);
+                .label(i18n::tr("Spiel eröffnen"), gui::col::FOCUS, 22);
             if (hooks_.hostOptions) hooks_.hostOptions(m);
-            m.button(B_HOST, "Als Host warten")
+            m.button(B_HOST, i18n::tr("Als Host warten"))
                 .space(6)
-                .label("Einem Spiel beitreten", gui::col::FOCUS, 22)
-                .textField(F_HOST, "Adresse des Hosts", lastHost_, 40)
-                .button(B_JOIN, "Verbinden")
+                .label(i18n::tr("Einem Spiel beitreten"), gui::col::FOCUS, 22)
+                .textField(F_HOST, i18n::tr("Adresse des Hosts"), lastHost_, 40)
+                .button(B_JOIN, i18n::tr("Verbinden"))
                 .space(6)
-                .button(B_BACK, "Zurück")
+                .button(B_BACK, i18n::tr("Zurück"))
                 .width(600);
             int r = m.run();
             if (r == B_HOST) host();
@@ -136,16 +137,16 @@ bool NetLobby::runScreens() {
             std::string dots(1 + int(GetTime() * 2) % 3, '.');
             std::string addrs;
             for (auto& a : localAddrs_) addrs += (addrs.empty() ? "" : ",  ") + a;
-            if (addrs.empty()) addrs = "keine Netzwerkadresse gefunden";
+            if (addrs.empty()) addrs = i18n::tr("keine Netzwerkadresse gefunden");
             std::string info = "Port " + std::to_string(*port_);
             if (hooks_.hostSummary) info += "  ·  " + hooks_.hostSummary();
             Menu m(key_ + "-hosting");
-            m.title("Warte auf Gegner" + dots)
+            m.title(i18n::tr("Warte auf Gegner") + dots)
                 .label(info)
-                .label("Deine Adresse(n): " + addrs, gui::col::DIM, 20)
-                .label("Der Port muss in der Firewall freigegeben sein.", gui::col::DIM, 16)
+                .label(i18n::tr("Deine Adresse(n): ") + addrs, gui::col::DIM, 20)
+                .label(i18n::tr("Der Port muss in der Firewall freigegeben sein."), gui::col::DIM, 16)
                 .space(8)
-                .button(B_CANCEL, "Abbrechen")
+                .button(B_CANCEL, i18n::tr("Abbrechen"))
                 .width(560);
             int r = m.run();
             if (r == B_CANCEL || r == gui::BACK) close();
@@ -154,10 +155,10 @@ bool NetLobby::runScreens() {
         case Stage::Joining: {
             std::string dots(1 + int(GetTime() * 2) % 3, '.');
             Menu m(key_ + "-joining");
-            m.title("Verbinde" + dots)
+            m.title(i18n::tr("Verbinde") + dots)
                 .label(*lastHost_ + ":" + std::to_string(*port_))
                 .space(8)
-                .button(B_CANCEL, "Abbrechen")
+                .button(B_CANCEL, i18n::tr("Abbrechen"))
                 .width(480);
             int r = m.run();
             if (r == B_CANCEL || r == gui::BACK) close();
@@ -177,7 +178,7 @@ void NetLobby::update(float dt) {
     if (st == State::Failed || st == State::Closed) {
         std::string line;
         while (conn_.nextLine(line)) dispatch(line);  // letzte Nachrichten (z.B. BYE) verarbeiten
-        if (conn_.state() != State::Idle) fail(conn_.error().empty() ? "Verbindung beendet" : conn_.error());
+        if (conn_.state() != State::Idle) fail(conn_.error().empty() ? i18n::tr("Verbindung beendet") : conn_.error());
         return;
     }
     if (stage_ == Stage::Joining) {
@@ -186,7 +187,7 @@ void NetLobby::update(float dt) {
             helloSent_ = true;
         }
         if (timer_ > 12) {
-            fail("Zeitüberschreitung beim Verbinden");
+            fail(i18n::tr("Zeitüberschreitung beim Verbinden"));
             return;
         }
     }
@@ -200,7 +201,7 @@ void NetLobby::update(float dt) {
             conn_.send("PING");
             lastPing_ = GetTime();
         }
-        if (conn_.secondsSinceReceive() > 15) fail("Gegner antwortet nicht mehr");
+        if (conn_.secondsSinceReceive() > 15) fail(i18n::tr("Gegner antwortet nicht mehr"));
     }
 }
 
@@ -212,12 +213,12 @@ void NetLobby::dispatch(const std::string& line) {
     if (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
 
     if (cmd == "PING") return;
-    if (cmd == "ERROR") return fail("Gegenseite: " + rest.substr(0, 80));
+    if (cmd == "ERROR") return fail(i18n::tr("Gegenseite: ") + i18n::tr(rest.substr(0, 80)));
     if (inMatch_ && cmd == "CHAT") {
         shell_->toast(peer_ + ": " + rest.substr(0, 120), {170, 210, 255, 255});
         sfx::play(sfx::NOTIFY);
         return;
     }
-    if (inMatch_ && cmd == "BYE") return fail(peer_ + " hat das Spiel verlassen");
+    if (inMatch_ && cmd == "BYE") return fail(peer_ + i18n::tr(" hat das Spiel verlassen"));
     if (hooks_.line) hooks_.line(line);
 }

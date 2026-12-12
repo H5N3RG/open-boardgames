@@ -113,4 +113,8 @@ void frame() {}
 void holdConnection(std::function<void()>) {}
 void shutdown() {}
 
+std::string systemLanguage() {
+    return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_GERMAN ? "de" : "en";
+}
+
 }  // namespace platform

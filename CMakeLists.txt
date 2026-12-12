@@ -151,3 +151,6 @@ add_test(NAME ai COMMAND ai_test)
 add_test(NAME mill COMMAND mill_test)
 add_test(NAME checkers COMMAND checkers_test)
 add_test(NAME maumau COMMAND maumau_test)
+
+add_executable(i18n_test tests/i18n_test.cpp)
+add_test(NAME i18n COMMAND i18n_test)

@@ -1,3 +1,4 @@
+#include "shell/i18n.hpp"
 #include "gui.hpp"
 
 #include <algorithm>
@@ -490,7 +491,7 @@ int Menu::run() {
                 DrawRectangleRoundedLinesEx(r, rr, 8, 1.5f * U,
                                             fade(focused ? Color{255, 222, 60, 170} : Color{255, 255, 255, 40}));
                 if (it.kind == CHOICE || it.kind == TOGGLE) {
-                    std::string v = it.kind == CHOICE ? it.opts[*it.idx] : (*it.flag ? "An" : "Aus");
+                    std::string v = it.kind == CHOICE ? it.opts[*it.idx] : (*it.flag ? i18n::tr("An") : i18n::tr("Aus"));
                     Color vc = it.kind == TOGGLE ? (*it.flag ? col::GOOD : col::DIM) : col::TEXT;
                     Vector2 vm = measure(v, 22);
                     text(v, r.x + (r.width - vm.x) / 2, r.y + (r.height - vm.y) / 2, 22, vc);

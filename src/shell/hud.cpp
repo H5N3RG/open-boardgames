@@ -1,3 +1,4 @@
+#include "shell/i18n.hpp"
 #include "hud.hpp"
 
 #include <algorithm>
@@ -63,7 +64,7 @@ void moveList(const std::vector<std::string>& plies, float width) {
     int first = std::max(0, total - rowsMax);
     int shown = total - first;
     gui::box({x, y, w, (52 + std::max(1, shown) * 26) * U});
-    gui::text("Züge", x + 16 * U, y + 10 * U, 22, gui::col::FOCUS);
+    gui::text(i18n::tr("Züge"), x + 16 * U, y + 10 * U, 22, gui::col::FOCUS);
     for (int i = 0; i < shown; i++) {
         int n = first + i;
         float ry = y + (44 + i * 26) * U;
@@ -101,8 +102,8 @@ Action controls(const std::string& keys, bool chat) {
 }
 
 void touchHelp(gui::Menu& menu) {
-    menu.label("Zwei Finger ziehen: Kamera drehen    Auf- und zuziehen: Zoom", gui::col::DIM, 18)
-        .label("Schaltfläche unten rechts oder Zurück: Menü", gui::col::DIM, 18);
+    menu.label(i18n::tr("Zwei Finger ziehen: Kamera drehen    Auf- und zuziehen: Zoom"), gui::col::DIM, 18)
+        .label(i18n::tr("Schaltfläche unten rechts oder Zurück: Menü"), gui::col::DIM, 18);
 }
 
 Chat chatInput(std::string& text) {
@@ -113,7 +114,7 @@ Chat chatInput(std::string& text) {
     Rectangle r = {(GetScreenWidth() - w) / 2, touch ? 160 * U : GetScreenHeight() - h - 60 * U, w, h};
     Chat state = Chat::Editing;
     if (touch) {
-        platform::textInput("chat", text, 120, false, "Nachricht");
+        platform::textInput("chat", text, 120, false, i18n::tr("Nachricht"));
         if (platform::textInputDone()) state = text.empty() ? Chat::Cancelled : Chat::Sent;
         else if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !CheckCollisionPointRec(GetMousePosition(), r))
             state = Chat::Cancelled;
@@ -131,7 +132,7 @@ Chat chatInput(std::string& text) {
         text.erase(p);
     }
     gui::box(r, 1, true);
-    std::string line = "Nachricht: " + text + (std::fmod(GetTime(), 1.0) < 0.6 ? "_" : " ");
+    std::string line = i18n::tr("Nachricht: ") + text + (std::fmod(GetTime(), 1.0) < 0.6 ? "_" : " ");
     float size = fitSize(line, 22, w - 36 * U);
     gui::text(line, r.x + 18 * U, r.y + (h - gui::measure("Ag", size).y) / 2, size, gui::col::TEXT);
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) state = Chat::Sent;

@@ -5,6 +5,7 @@
 
 struct AppSettings {
     // Anzeige
+    int language = 0; // 0 system, 1 German, 2 English
     bool fullscreen = false;
     bool vsync = true;
     bool msaa = true;

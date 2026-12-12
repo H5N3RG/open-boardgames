@@ -248,6 +248,21 @@ void shutdown() {
     _exit(0);
 }
 
+std::string systemLanguage() {
+    Jni jni;
+    auto id = jni.method("systemLanguage", "()Ljava/lang/String;");
+    if (!id) return {};
+    auto value = static_cast<jstring>(jni.env->CallObjectMethod(jni.self, id));
+    if (jni.env->ExceptionCheck()) { jni.done(); return {}; }
+    if (!value) return {};
+    const char* chars = jni.env->GetStringUTFChars(value, nullptr);
+    std::string result = chars ? chars : "";
+    if (chars) jni.env->ReleaseStringUTFChars(value, chars);
+    jni.env->DeleteLocalRef(value);
+    jni.done();
+    return result;
+}
+
 }  // namespace platform
 
 // Rueckmeldungen der Activity (UI-Thread)

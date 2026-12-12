@@ -1,3 +1,4 @@
+#include "shell/i18n.hpp"
 // Mau-Mau-Modul: Bildschirme, Spielablauf, HUD, Netzwerk- und KI-Anbindung.
 #include "module.hpp"
 
@@ -106,7 +107,13 @@ private:
     void drawHud();
 };
 
-std::string suitLabel(int suit) { return std::string(SUIT_SYMBOL[suit]) + " " + SUIT_NAME[suit]; }
+std::string localizedCardName(Card c) {
+    auto name = cardName(c);
+    auto split = name.find(' ');
+    if (split == std::string::npos) return name;
+    return i18n::tr(name.substr(0, split)) + " " + i18n::tr(name.substr(split + 1));
+}
+std::string suitLabel(int suit) { return std::string(SUIT_SYMBOL[suit]) + " " + i18n::tr(SUIT_NAME[suit]); }
 
 // Hand nach Farbe und Wert ordnen (Ass hoch)
 void sortHand(std::vector<Card>& hand) {
@@ -121,8 +128,8 @@ bool MauMauModule::start(Shell& sh) {
     cfg.load(cfgDir());
     NetLobby::Hooks hooks;
     hooks.hostOptions = [this](gui::Menu& m) {
-        m.choice(C_HAND, "Handkarten", {"5 Karten", "6 Karten", "7 Karten"}, &cfg.handSize)
-            .toggle(T_JACK, "Bube auf Bube", &cfg.jackOnJack);
+        m.choice(C_HAND, i18n::tr("Handkarten"), {i18n::tr("5 Karten"), i18n::tr("6 Karten"), i18n::tr("7 Karten")}, &cfg.handSize)
+            .toggle(T_JACK, i18n::tr("Bube auf Bube"), &cfg.jackOnJack);
     };
     hooks.hello = [this] { return std::string("HELLO ") + PROTOCOL_TAG + " " + shell->settings().playerName; };
     hooks.line = [this](const std::string& line) { handleNetLine(line); };
@@ -133,7 +140,7 @@ bool MauMauModule::start(Shell& sh) {
     std::string assetDir = shell->assetDir("maumau");
     if (!view.init(assetDir)) {
         TraceLog(LOG_ERROR, "Assets nicht gefunden in %s", assetDir.c_str());
-        shell->message("Fehler", "Karten oder Tisch nicht gefunden: " + assetDir);
+        shell->message(i18n::tr("Fehler"), i18n::tr("Karten oder Tisch nicht gefunden: ") + assetDir);
     }
     view.camera.autoOrbit = true;
     game.deal(rng(), Rules{}, 0);
@@ -202,7 +209,7 @@ void MauMauModule::startMatch(Mode m, const Rules& r) {
     rules = r;
     aiLevel = std::clamp(cfg.aiLevel, 0, LEVEL_COUNT - 1);
     names[0] = shell->settings().playerName;
-    if (m == Mode::Computer) names[1] = std::string("Computer (") + LEVEL_NAMES[aiLevel] + ")";
+    if (m == Mode::Computer) names[1] = std::string("Computer (") + i18n::tr(LEVEL_NAMES[aiLevel]) + ")";
     wins[0] = wins[1] = 0;
     round = 0;
     inGame = true;
@@ -267,9 +274,9 @@ void MauMauModule::tableChanged(const Table& before) {
         int rank = rankOf(table.top);
         sfx::play(rank == SEVEN ? sfx::CAPTURE : sfx::MOVE);
         if (!table.over()) {
-            if (rank == EIGHT) toast(mine ? names[1] + " setzt aus" : "Acht: du setzt aus", gui::col::DIM);
+            if (rank == EIGHT) toast(mine ? names[1] + i18n::tr(" setzt aus") : i18n::tr("Acht: du setzt aus"), gui::col::DIM);
             if (rank == JACK && table.wish >= 0 && !mine)
-                toast(who + " wünscht sich " + suitLabel(table.wish), gui::col::FOCUS);
+                toast(who + i18n::tr(" wünscht sich ") + suitLabel(table.wish), gui::col::FOCUS);
             if ((mine ? int(table.hand.size()) : table.oppCount) == 1) {
                 toast(mine ? "Mau!" : who + ": Mau!", gui::col::FOCUS);
                 sfx::play(sfx::CHECK);
@@ -278,8 +285,8 @@ void MauMauModule::tableChanged(const Table& before) {
     } else {
         int drawn = mine ? int(table.hand.size()) - int(before.hand.size()) : table.oppCount - before.oppCount;
         if (drawn > 0) sfx::play(sfx::FOCUS);
-        if (drawn > 1) toast(mine ? "Du ziehst " + std::to_string(drawn) + " Karten"
-                                  : who + " zieht " + std::to_string(drawn) + " Karten", gui::col::DIM);
+        if (drawn > 1) toast(mine ? i18n::tr("Du ziehst ") + std::to_string(drawn) + i18n::tr(" Karten")
+                                  : who + i18n::tr(" zieht ") + std::to_string(drawn) + i18n::tr(" Karten"), gui::col::DIM);
     }
     if (table.over() && !before.over()) {
         wins[table.winner]++;
@@ -362,7 +369,7 @@ void MauMauModule::handleInput() {
     if (hover >= 0) {
         Card c = table.hand[hover];
         if (!table.canPlay(c, rules)) {
-            toast(table.pending > 0 ? "Auf die Sieben passt nur eine Sieben" : cardName(c) + " passt nicht", gui::col::DIM);
+            toast(table.pending > 0 ? i18n::tr("Auf die Sieben passt nur eine Sieben") : localizedCardName(c) + i18n::tr(" passt nicht"), gui::col::DIM);
         } else if (rankOf(c) == JACK && table.hand.size() > 1) {
             wishCard = c;
             popup = Popup::Wish;
@@ -410,14 +417,14 @@ void MauMauModule::handleNetLine(const std::string& line) {
         std::string peer = name();
         if (tag != PROTOCOL_TAG) {
             lobby.send(otherGame(tag) ? "ERROR Hier wird Mau-Mau gespielt" : "ERROR Inkompatible Version");
-            lobby.fail(otherGame(tag) ? "Der Gegner wollte ein anderes Spiel spielen"
-                                      : "Gegner nutzt eine inkompatible Version");
+            lobby.fail(otherGame(tag) ? i18n::tr("Der Gegner wollte ein anderes Spiel spielen")
+                                      : i18n::tr("Gegner nutzt eine inkompatible Version"));
             return;
         }
         Rules r = cfgRules();
         lobby.send(std::string("WELCOME ") + PROTOCOL_TAG + " " + std::to_string(r.handSize) + " " +
                    (r.jackOnJack ? "1" : "0") + " " + shell->settings().playerName);
-        names[1] = peer.empty() ? "Gast" : peer;
+        names[1] = peer.empty() ? i18n::tr("Gast") : peer;
         startMatch(Mode::Host, r);
         lobby.matchStarted(names[1]);
         return;
@@ -428,7 +435,7 @@ void MauMauModule::handleNetLine(const std::string& line) {
         in >> tag >> handSize >> jack;
         std::string peer = name();
         if (tag != PROTOCOL_TAG || !in) {
-            lobby.fail(otherGame(tag) ? "Der Host spielt ein anderes Spiel" : "Host nutzt eine inkompatible Version");
+            lobby.fail(otherGame(tag) ? i18n::tr("Der Host spielt ein anderes Spiel") : i18n::tr("Host nutzt eine inkompatible Version"));
             return;
         }
         names[1] = peer.empty() ? "Host" : peer;
@@ -443,7 +450,7 @@ void MauMauModule::handleNetLine(const std::string& line) {
             if (mode == Mode::Host) dealRound(rng());  // der Gast wartet auf DEAL
         } else {
             rematchOffered = true;
-            toast(names[1] + " möchte noch eine Runde", gui::col::FOCUS);
+            toast(names[1] + i18n::tr(" möchte noch eine Runde"), gui::col::FOCUS);
             sfx::play(sfx::NOTIFY);
         }
     } else if (mode == Mode::Guest && cmd == "DEAL") {
@@ -471,7 +478,7 @@ void MauMauModule::handleNetLine(const std::string& line) {
         auto topCard = parseCard(top);
         if (!ok || (!topCard && top != "-")) {
             lobby.send("ERROR Unlesbarer Spielstand");
-            lobby.fail("Unlesbaren Spielstand vom Host empfangen");
+            lobby.fail(i18n::tr("Unlesbaren Spielstand vom Host empfangen"));
             return;
         }
         t.top = topCard.value_or(NO_CARD);
@@ -493,7 +500,7 @@ void MauMauModule::handleNetLine(const std::string& line) {
         if (game.over()) return;  // hat sich mit dem Rundenende gekreuzt
         if (game.turn != 1 || !game.play(m)) {
             lobby.send("ERROR Ungültiger Zug");
-            lobby.fail("Ungültiger Zug vom Gegner empfangen");
+            lobby.fail(i18n::tr("Ungültiger Zug vom Gegner empfangen"));
             return;
         }
         afterLeadingMove();
@@ -519,13 +526,13 @@ void MauMauModule::draw() {
 
 void MauMauModule::buildSettingsTab(int, gui::Menu& m) {
     std::vector<std::string> themes, backs;
-    for (int i = 0; i < THEME_COUNT; i++) themes.push_back(THEMES[i].name);
-    for (int i = 0; i < BACK_COUNT; i++) backs.push_back(BACKS[i].name);
-    m.choice(C_THEME, "Tisch", themes, &cfg.theme)
-        .choice(C_BACKCOLOR, "Kartenrücken", backs, &cfg.back)
-        .toggle(T_SHADOW, "Schatten", &cfg.shadows)
-        .toggle(T_PLAYABLE, "Spielbare Karten hervorheben", &cfg.showPlayable)
-        .choice(C_ANIM, "Animationen", {"Langsam", "Normal", "Schnell", "Aus"}, &cfg.animSpeed);
+    for (int i = 0; i < THEME_COUNT; i++) themes.push_back(i18n::tr(THEMES[i].name));
+    for (int i = 0; i < BACK_COUNT; i++) backs.push_back(i18n::tr(BACKS[i].name));
+    m.choice(C_THEME, i18n::tr("Tisch"), themes, &cfg.theme)
+        .choice(C_BACKCOLOR, i18n::tr("Kartenrücken"), backs, &cfg.back)
+        .toggle(T_SHADOW, i18n::tr("Schatten"), &cfg.shadows)
+        .toggle(T_PLAYABLE, i18n::tr("Spielbare Karten hervorheben"), &cfg.showPlayable)
+        .choice(C_ANIM, i18n::tr("Animationen"), {i18n::tr("Langsam"), "Normal", i18n::tr("Schnell"), i18n::tr("Aus")}, &cfg.animSpeed);
 }
 
 void MauMauModule::runMenus() {
@@ -535,11 +542,11 @@ void MauMauModule::runMenus() {
             Menu m("maumau-main");
             m.title("Mau-Mau")
                 .space(10)
-                .button(B_PLAY, "Spielen")
-                .button(B_NETWORK, "Netzwerkspiel")
-                .button(B_SETTINGS, "Einstellungen")
-                .button(B_HELP, "Regeln & Steuerung")
-                .button(B_LEAVE, "Zurück zur Sammlung")
+                .button(B_PLAY, i18n::tr("Spielen"))
+                .button(B_NETWORK, i18n::tr("Netzwerkspiel"))
+                .button(B_SETTINGS, i18n::tr("Einstellungen"))
+                .button(B_HELP, i18n::tr("Regeln & Steuerung"))
+                .button(B_LEAVE, i18n::tr("Zurück zur Sammlung"))
                 .width(420);
             switch (m.run()) {
                 case B_PLAY: screen = Screen::NewGame; break;
@@ -556,15 +563,15 @@ void MauMauModule::runMenus() {
         }
         case Screen::NewGame: {
             std::vector<std::string> levels;
-            for (int i = 0; i < LEVEL_COUNT; i++) levels.push_back(LEVEL_NAMES[i]);
+            for (int i = 0; i < LEVEL_COUNT; i++) levels.push_back(i18n::tr(LEVEL_NAMES[i]));
             Menu m("maumau-newgame");
-            m.title("Neues Spiel")
-                .choice(C_LEVEL, "Computergegner", levels, &cfg.aiLevel)
-                .choice(C_HAND, "Handkarten", {"5 Karten", "6 Karten", "7 Karten"}, &cfg.handSize)
-                .toggle(T_JACK, "Bube auf Bube", &cfg.jackOnJack)
+            m.title(i18n::tr("Neues Spiel"))
+                .choice(C_LEVEL, i18n::tr("Computergegner"), levels, &cfg.aiLevel)
+                .choice(C_HAND, i18n::tr("Handkarten"), {i18n::tr("5 Karten"), i18n::tr("6 Karten"), i18n::tr("7 Karten")}, &cfg.handSize)
+                .toggle(T_JACK, i18n::tr("Bube auf Bube"), &cfg.jackOnJack)
                 .space(8)
-                .button(B_START, "Karten geben")
-                .button(B_BACK, "Zurück")
+                .button(B_START, i18n::tr("Karten geben"))
+                .button(B_BACK, i18n::tr("Zurück"))
                 .width(600);
             int r = m.run();
             if (r == B_START) {
@@ -580,27 +587,27 @@ void MauMauModule::runMenus() {
             break;
         case Screen::Help: {
             Menu m("maumau-help");
-            m.title("Regeln & Steuerung")
-                .label("Wer zuerst alle Karten abgelegt hat, gewinnt die Runde", gui::col::TEXT, 20)
-                .label("Gelegt wird Farbe auf Farbe oder Wert auf Wert", gui::col::TEXT, 20)
-                .label("Sieben: der Nächste zieht zwei – oder legt selbst eine Sieben und reicht weiter", gui::col::TEXT, 20)
-                .label("Acht: der Nächste setzt aus", gui::col::TEXT, 20)
-                .label("Bube: passt auf alles außer auf einen Buben und wünscht eine Farbe", gui::col::TEXT, 20)
-                .label("Wer nicht legen kann, zieht eine Karte; passt sie, darf sie gleich gelegt werden", gui::col::TEXT, 20)
-                .label("Strafkarten ziehen beendet den Zug", gui::col::TEXT, 20)
+            m.title(i18n::tr("Regeln & Steuerung"))
+                .label(i18n::tr("Wer zuerst alle Karten abgelegt hat, gewinnt die Runde"), gui::col::TEXT, 20)
+                .label(i18n::tr("Gelegt wird Farbe auf Farbe oder Wert auf Wert"), gui::col::TEXT, 20)
+                .label(i18n::tr("Sieben: der Nächste zieht zwei – oder legt selbst eine Sieben und reicht weiter"), gui::col::TEXT, 20)
+                .label(i18n::tr("Acht: der Nächste setzt aus"), gui::col::TEXT, 20)
+                .label(i18n::tr("Bube: passt auf alles außer auf einen Buben und wünscht eine Farbe"), gui::col::TEXT, 20)
+                .label(i18n::tr("Wer nicht legen kann, zieht eine Karte; passt sie, darf sie gleich gelegt werden"), gui::col::TEXT, 20)
+                .label(i18n::tr("Strafkarten ziehen beendet den Zug"), gui::col::TEXT, 20)
                 .space(6);
             if (platform::touch()) {
-                m.label("Handkarte antippen: legen", gui::col::DIM, 18)
-                    .label("Talon antippen: ziehen bzw. nach dem Ziehen weitergeben", gui::col::DIM, 18);
+                m.label(i18n::tr("Handkarte antippen: legen"), gui::col::DIM, 18)
+                    .label(i18n::tr("Talon antippen: ziehen bzw. nach dem Ziehen weitergeben"), gui::col::DIM, 18);
                 hud::touchHelp(m);
             } else {
-                m.label("Handkarte anklicken: legen", gui::col::DIM, 18)
-                    .label("Talon anklicken oder Leertaste: ziehen bzw. nach dem Ziehen weitergeben", gui::col::DIM, 18)
-                    .label("Rechte Maustaste, Pfeiltasten, WASD: Kamera    Mausrad: Zoom", gui::col::DIM, 18)
-                    .label("F: Brett drehen    C: Kamera zurück    Esc: Menü    Enter: Chat (Netzwerk)", gui::col::DIM, 18);
+                m.label(i18n::tr("Handkarte anklicken: legen"), gui::col::DIM, 18)
+                    .label(i18n::tr("Talon anklicken oder Leertaste: ziehen bzw. nach dem Ziehen weitergeben"), gui::col::DIM, 18)
+                    .label(i18n::tr("Rechte Maustaste, Pfeiltasten, WASD: Kamera    Mausrad: Zoom"), gui::col::DIM, 18)
+                    .label(i18n::tr("F: Brett drehen    C: Kamera zurück    Esc: Menü    Enter: Chat (Netzwerk)"), gui::col::DIM, 18);
             }
             m.space(8)
-                .button(B_BACK, "Zurück")
+                .button(B_BACK, i18n::tr("Zurück"))
                 .width(860);
             int r = m.run();
             if (r == B_BACK || r == gui::BACK) screen = Screen::Main;
@@ -619,11 +626,11 @@ void MauMauModule::runPopups() {
         case Popup::None: break;
         case Popup::Pause: {
             Menu m("maumau-pause");
-            m.title("Pause")
-                .button(B_RESUME, "Weiterspielen")
-                .button(B_FLIP, "Brett drehen")
-                .button(B_SETTINGS, "Einstellungen")
-                .button(B_MAINMENU, net() ? "Spiel verlassen" : "Hauptmenü")
+            m.title(i18n::tr("Pause"))
+                .button(B_RESUME, i18n::tr("Weiterspielen"))
+                .button(B_FLIP, i18n::tr("Brett drehen"))
+                .button(B_SETTINGS, i18n::tr("Einstellungen"))
+                .button(B_MAINMENU, net() ? i18n::tr("Spiel verlassen") : i18n::tr("Hauptmenü"))
                 .width(460);
             switch (m.run()) {
                 case B_RESUME:
@@ -639,21 +646,21 @@ void MauMauModule::runPopups() {
         }
         case Popup::GameOver: {
             bool won = table.winner == 0;
-            std::string rematch = !net() ? "Neue Runde" : rematchOffered ? "Neue Runde annehmen"
-                                : rematchRequested ? "Neue Runde angefragt…" : "Neue Runde anbieten";
+            std::string rematch = !net() ? i18n::tr("Neue Runde") : rematchOffered ? i18n::tr("Neue Runde annehmen")
+                                : rematchRequested ? i18n::tr("Neue Runde angefragt…") : i18n::tr("Neue Runde anbieten");
             Menu m("maumau-gameover");
             if (aborted) {
-                m.title("Runde abgebrochen").label("Die Verbindung ist getrennt.", gui::col::WARN, 26);
+                m.title(i18n::tr("Runde abgebrochen")).label(i18n::tr("Die Verbindung ist getrennt."), gui::col::WARN, 26);
             } else {
-                m.title(won ? "Gewonnen!" : "Verloren")
-                    .label(won ? "Du hast alle Karten abgelegt." : names[1] + " hat alle Karten abgelegt.",
+                m.title(won ? i18n::tr("Gewonnen!") : i18n::tr("Verloren"))
+                    .label(won ? i18n::tr("Du hast alle Karten abgelegt.") : names[1] + i18n::tr(" hat alle Karten abgelegt."),
                            won ? gui::col::GOOD : gui::col::WARN, 26);
             }
-            m.label("Stand  " + std::to_string(wins[0]) + " : " + std::to_string(wins[1]), gui::col::DIM, 20)
+            m.label(i18n::tr("Stand  ") + std::to_string(wins[0]) + " : " + std::to_string(wins[1]), gui::col::DIM, 20)
                 .space(8)
                 .button(B_REMATCH, rematch, !net() || (lobby.connected() && !rematchRequested && !aborted))
-                .button(B_VIEW, "Tisch ansehen")
-                .button(B_MAINMENU, "Hauptmenü")
+                .button(B_VIEW, i18n::tr("Tisch ansehen"))
+                .button(B_MAINMENU, i18n::tr("Hauptmenü"))
                 .width(560);
             switch (m.run()) {
                 case B_REMATCH: requestRematch(); break;
@@ -665,7 +672,7 @@ void MauMauModule::runPopups() {
         }
         case Popup::Wish: {
             Menu m("maumau-wish");
-            m.title("Farbe wünschen");
+            m.title(i18n::tr("Farbe wünschen"));
             for (int suit : {HEARTS, DIAMONDS, SPADES, CLUBS}) m.button(B_SUIT + suit, suitLabel(suit));
             m.width(380);
             int r = m.run();
@@ -694,7 +701,7 @@ void MauMauModule::drawHud() {
         p.name = names[who];
         p.active = running && table.myTurn == (who == 0);
         int cards = who == 0 ? int(table.hand.size()) : table.oppCount;
-        p.detail = "Karten: " + std::to_string(cards) + "   ·   Siege: " + std::to_string(wins[who]);
+        p.detail = i18n::tr("Karten: ") + std::to_string(cards) + i18n::tr("   ·   Siege: ") + std::to_string(wins[who]);
         p.detailSize = 18;
         hud::playerBox(slot, p);
     };
@@ -703,27 +710,27 @@ void MauMauModule::drawHud() {
 
     std::string status;
     Color sc = gui::col::TEXT;
-    std::string wish = table.wish >= 0 ? "gewünscht ist " + suitLabel(table.wish) : "";
+    std::string wish = table.wish >= 0 ? i18n::tr("gewünscht ist ") + suitLabel(table.wish) : "";
     if (aborted) {
-        status = "Runde abgebrochen";
+        status = i18n::tr("Runde abgebrochen");
         sc = gui::col::WARN;
     } else if (table.over()) {
-        status = table.winner == 0 ? "Du hast gewonnen!" : names[1] + " hat gewonnen";
+        status = table.winner == 0 ? i18n::tr("Du hast gewonnen!") : names[1] + i18n::tr(" hat gewonnen");
         sc = gui::col::FOCUS;
     } else if (table.top == NO_CARD) {
-        status = "Karten werden gegeben …";
+        status = i18n::tr("Karten werden gegeben …");
     } else if (!table.myTurn) {
-        status = mode == Mode::Computer ? "Computer überlegt" + std::string(1 + int(GetTime() * 3) % 3, '.')
-                                        : names[1] + " ist am Zug";
-        if (table.pending > 0) status = names[1] + " muss " + std::to_string(table.pending) + " Karten ziehen";
+        status = mode == Mode::Computer ? i18n::tr("Computer überlegt") + std::string(1 + int(GetTime() * 3) % 3, '.')
+                                        : names[1] + i18n::tr(" ist am Zug");
+        if (table.pending > 0) status = names[1] + i18n::tr(" muss ") + std::to_string(table.pending) + i18n::tr(" Karten ziehen");
     } else if (table.pending > 0) {
-        status = "Zieh " + std::to_string(table.pending) + " Karten – oder leg eine Sieben";
+        status = i18n::tr("Zieh ") + std::to_string(table.pending) + i18n::tr(" Karten – oder leg eine Sieben");
         sc = gui::col::WARN;
     } else if (table.drew) {
-        status = "Gezogen: Karte legen oder weitergeben";
+        status = i18n::tr("Gezogen: Karte legen oder weitergeben");
         sc = gui::col::FOCUS;
     } else {
-        status = "Du bist am Zug";
+        status = i18n::tr("Du bist am Zug");
         if (!wish.empty()) {
             status += "  –  " + wish;
             sc = gui::col::FOCUS;
@@ -731,9 +738,9 @@ void MauMauModule::drawHud() {
     }
     hud::status(status, sc);
 
-    std::string hint = "Esc: Menü   ·   Rechte Maustaste: Kamera   ·   Talon oder Leertaste: ";
-    hint += table.myTurn && table.canPass() ? "weitergeben" : "ziehen";
-    if (net()) hint += "   ·   Enter: Chat";
+    std::string hint = i18n::tr("Esc: Menü   ·   Rechte Maustaste: Kamera   ·   Talon oder Leertaste: ");
+    hint += table.myTurn && table.canPass() ? i18n::tr("weitergeben") : i18n::tr("ziehen");
+    if (net()) hint += i18n::tr("   ·   Enter: Chat");
     hud::Action tap = hud::controls(hint, net());
     if (popup == Popup::None && !blocked()) {
         if (tap == hud::Action::Menu) {

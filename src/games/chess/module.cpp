@@ -1,3 +1,4 @@
+#include "shell/i18n.hpp"
 // Schachmodul: Bildschirme, Spielablauf, HUD, Netzwerk- und KI-Anbindung.
 #include <algorithm>
 #include <cctype>
@@ -78,7 +79,7 @@ public:
     void stop() override;
     void update(float dt) override;
     void draw() override;
-    std::vector<std::string> settingsTabs() const override { return {"Brett", "Spiel"}; }
+    std::vector<std::string> settingsTabs() const override { return {i18n::tr("Brett"), i18n::tr("Spiel")}; }
     void buildSettingsTab(int tab, gui::Menu& m) override;
     void debugScene(const std::string& name) override;
 
@@ -156,11 +157,11 @@ bool ChessModule::start(Shell& sh) {
     NetLobby::Hooks hooks;
     hooks.hostOptions = [this](gui::Menu& m) {
         std::vector<std::string> tcs;
-        for (int i = 0; i < TIME_CONTROL_COUNT; i++) tcs.push_back(TIME_CONTROLS[i].name);
-        m.choice(C_COLOR, "Deine Farbe", {"Weiß", "Schwarz", "Zufall"}, &cfg.colorChoice)
-            .choice(C_TIME, "Bedenkzeit", tcs, &cfg.timeControl);
+        for (int i = 0; i < TIME_CONTROL_COUNT; i++) tcs.push_back(i18n::tr(TIME_CONTROLS[i].name));
+        m.choice(C_COLOR, i18n::tr("Deine Farbe"), {i18n::tr("Weiß"), i18n::tr("Schwarz"), i18n::tr("Zufall")}, &cfg.colorChoice)
+            .choice(C_TIME, i18n::tr("Bedenkzeit"), tcs, &cfg.timeControl);
     };
-    hooks.hostSummary = [this] { return std::string(TIME_CONTROLS[cfg.timeControl].name); };
+    hooks.hostSummary = [this] { return std::string(i18n::tr(TIME_CONTROLS[cfg.timeControl].name)); };
     hooks.hello = [this] { return "HELLO " + std::to_string(PROTOCOL_VERSION) + " " + app().playerName; };
     hooks.line = [this](const std::string& line) { handleNetLine(line); };
     hooks.lost = [this] { onNetLost(); };
@@ -169,7 +170,7 @@ bool ChessModule::start(Shell& sh) {
     std::string assetDir = shell->assetDir("chess");
     if (!scene.init(assetDir)) {
         TraceLog(LOG_ERROR, "Assets nicht gefunden in %s", assetDir.c_str());
-        message("Fehler", "3D-Modelle nicht gefunden: " + assetDir);
+        message(i18n::tr("Fehler"), i18n::tr("3D-Modelle nicht gefunden: ") + assetDir);
     }
     scene.setOrbit(true);
     demo.reset();
@@ -266,12 +267,12 @@ void ChessModule::startGame(Mode m, int humanColor, int tc, int baseMs, int incM
     clock[0] = clock[1] = baseTime = baseMs / 1000.0;
     increment = incMs / 1000.0;
     if (m == Mode::Local) {
-        names[SIDE_WHITE] = "Weiß";
-        names[SIDE_BLACK] = "Schwarz";
+        names[SIDE_WHITE] = i18n::tr("Weiß");
+        names[SIDE_BLACK] = i18n::tr("Schwarz");
         localColor = SIDE_WHITE;
     } else if (m == Mode::Computer) {
         names[localColor] = app().playerName;
-        names[localColor ^ 1] = std::string("Computer (") + ai::LEVELS[aiLevel].name + ")";
+        names[localColor ^ 1] = std::string("Computer (") + i18n::tr(ai::LEVELS[aiLevel].name) + ")";
     }
     selected = -1;
     dragging = false;
@@ -460,8 +461,8 @@ void ChessModule::savePgn() {
     fs::path file = (dir / name).make_preferred();  // Trennzeichen der Plattform, der Pfad wird angezeigt
     std::ofstream o(file);
     o << game.pgn(names[SIDE_WHITE], names[SIDE_BLACK]);
-    if (o) toast("Gespeichert: " + file.string(), gui::col::GOOD);
-    else toast("Speichern fehlgeschlagen", gui::col::WARN);
+    if (o) toast(i18n::tr("Gespeichert: ") + file.string(), gui::col::GOOD);
+    else toast(i18n::tr("Speichern fehlgeschlagen"), gui::col::WARN);
 }
 
 // ================================================================ Netzwerk
@@ -495,7 +496,7 @@ void ChessModule::handleNetLine(const std::string& line) {
         bool numeric = !tag.empty() && std::all_of(tag.begin(), tag.end(), [](unsigned char c) { return std::isdigit(c); });
         if (!numeric || std::atoi(tag.c_str()) != PROTOCOL_VERSION) {
             lobby.send(numeric ? "ERROR Inkompatible Version" : "ERROR Hier wird Schach gespielt");
-            lobby.fail(numeric ? "Gegner nutzt eine inkompatible Version" : "Der Gegner wollte ein anderes Spiel spielen");
+            lobby.fail(numeric ? i18n::tr("Gegner nutzt eine inkompatible Version") : i18n::tr("Der Gegner wollte ein anderes Spiel spielen"));
             return;
         }
         int hostColor = cfg.colorChoice == 2 ? int(std::random_device{}() & 1) : cfg.colorChoice;
@@ -505,7 +506,7 @@ void ChessModule::handleNetLine(const std::string& line) {
                   app().playerName);
         startGame(Mode::Network, hostColor, 0, tc.baseSec * 1000, tc.incSec * 1000);
         names[localColor] = app().playerName;
-        names[localColor ^ 1] = name.empty() ? "Gast" : name;
+        names[localColor ^ 1] = name.empty() ? i18n::tr("Gast") : name;
         lobby.matchStarted(names[localColor ^ 1]);
         return;
     }
@@ -515,7 +516,7 @@ void ChessModule::handleNetLine(const std::string& line) {
         in >> ver >> hc >> base >> inc;
         std::string name = rest();
         if (ver != PROTOCOL_VERSION) {
-            lobby.fail("Host nutzt eine inkompatible Version");
+            lobby.fail(i18n::tr("Host nutzt eine inkompatible Version"));
             return;
         }
         int hostColor = hc == "b" ? SIDE_BLACK : SIDE_WHITE;
@@ -535,7 +536,7 @@ void ChessModule::handleNetLine(const std::string& line) {
         auto m = game.parseUci(uci);
         if (!m) {
             lobby.send("ERROR Ungültiger Zug");
-            lobby.fail("Ungültiger Zug vom Gegner empfangen");
+            lobby.fail(i18n::tr("Ungültiger Zug vom Gegner empfangen"));
             return;
         }
         doMove(*m, true, ms >= 0 ? ms / 1000.0 : -1);
@@ -555,7 +556,7 @@ void ChessModule::handleNetLine(const std::string& line) {
             onGameOver();
         }
     } else if (cmd == "DRAW_DECLINE") {
-        toast(names[localColor ^ 1] + " lehnt das Remis ab", gui::col::DIM);
+        toast(names[localColor ^ 1] + i18n::tr(" lehnt das Remis ab"), gui::col::DIM);
     } else if (cmd == "TIMEOUT") {
         std::string c;
         in >> c;
@@ -565,7 +566,7 @@ void ChessModule::handleNetLine(const std::string& line) {
             startGame(Mode::Network, localColor ^ 1, 0, int(baseTime * 1000), int(increment * 1000));
         } else {
             rematchOffered = true;
-            toast(names[localColor ^ 1] + " möchte eine Revanche", gui::col::FOCUS);
+            toast(names[localColor ^ 1] + i18n::tr(" möchte eine Revanche"), gui::col::FOCUS);
             sfx::play(sfx::NOTIFY);
         }
     }
@@ -600,18 +601,18 @@ void ChessModule::draw() {
 void ChessModule::buildSettingsTab(int tab, gui::Menu& m) {
     if (tab == 0) {
         std::vector<std::string> boards, pieces;
-        for (int i = 0; i < BOARD_THEME_COUNT; i++) boards.push_back(BOARD_THEMES[i].name);
-        for (int i = 0; i < PIECE_THEME_COUNT; i++) pieces.push_back(PIECE_THEMES[i].name);
-        m.choice(C_BOARD, "Brett", boards, &cfg.boardTheme)
-            .choice(C_PIECES, "Figuren", pieces, &cfg.pieceTheme)
-            .toggle(T_REFLECT, "Spiegelungen", &cfg.reflections)
-            .toggle(T_SHADOW, "Schatten", &cfg.shadows);
+        for (int i = 0; i < BOARD_THEME_COUNT; i++) boards.push_back(i18n::tr(BOARD_THEMES[i].name));
+        for (int i = 0; i < PIECE_THEME_COUNT; i++) pieces.push_back(i18n::tr(PIECE_THEMES[i].name));
+        m.choice(C_BOARD, i18n::tr("Brett"), boards, &cfg.boardTheme)
+            .choice(C_PIECES, i18n::tr("Figuren"), pieces, &cfg.pieceTheme)
+            .toggle(T_REFLECT, i18n::tr("Spiegelungen"), &cfg.reflections)
+            .toggle(T_SHADOW, i18n::tr("Schatten"), &cfg.shadows);
     } else {
-        m.toggle(T_ROTATE, "Brett zum Spieler drehen", &cfg.autoRotate)
-            .toggle(T_LEGAL, "Mögliche Züge zeigen", &cfg.showLegal)
-            .toggle(T_COORDS, "Koordinaten", &cfg.showCoords)
-            .toggle(T_MOVELIST, "Zugliste", &cfg.showMoveList)
-            .choice(C_ANIM, "Animationen", {"Langsam", "Normal", "Schnell", "Aus"}, &cfg.animSpeed);
+        m.toggle(T_ROTATE, i18n::tr("Brett zum Spieler drehen"), &cfg.autoRotate)
+            .toggle(T_LEGAL, i18n::tr("Mögliche Züge zeigen"), &cfg.showLegal)
+            .toggle(T_COORDS, i18n::tr("Koordinaten"), &cfg.showCoords)
+            .toggle(T_MOVELIST, i18n::tr("Zugliste"), &cfg.showMoveList)
+            .choice(C_ANIM, i18n::tr("Animationen"), {i18n::tr("Langsam"), "Normal", i18n::tr("Schnell"), i18n::tr("Aus")}, &cfg.animSpeed);
     }
 }
 
@@ -620,13 +621,13 @@ void ChessModule::runMenus() {
     switch (screen) {
         case Screen::Main: {
             Menu m("main");
-            m.title("Schach")
+            m.title(i18n::tr("Schach"))
                 .space(10)
-                .button(B_PLAY, "Spielen")
-                .button(B_NETWORK, "Netzwerkspiel")
-                .button(B_SETTINGS, "Einstellungen")
-                .button(B_HELP, "Steuerung")
-                .button(B_LEAVE, "Zurück zur Sammlung")
+                .button(B_PLAY, i18n::tr("Spielen"))
+                .button(B_NETWORK, i18n::tr("Netzwerkspiel"))
+                .button(B_SETTINGS, i18n::tr("Einstellungen"))
+                .button(B_HELP, i18n::tr("Steuerung"))
+                .button(B_LEAVE, i18n::tr("Zurück zur Sammlung"))
                 .width(420);
             switch (m.run()) {
                 case B_PLAY: screen = Screen::NewGame; break;
@@ -643,20 +644,20 @@ void ChessModule::runMenus() {
         }
         case Screen::NewGame: {
             std::vector<std::string> levels, tcs;
-            for (int i = 0; i < ai::LEVEL_COUNT; i++) levels.push_back(ai::LEVELS[i].name);
-            for (int i = 0; i < TIME_CONTROL_COUNT; i++) tcs.push_back(TIME_CONTROLS[i].name);
+            for (int i = 0; i < ai::LEVEL_COUNT; i++) levels.push_back(i18n::tr(ai::LEVELS[i].name));
+            for (int i = 0; i < TIME_CONTROL_COUNT; i++) tcs.push_back(i18n::tr(TIME_CONTROLS[i].name));
             int modeIdx = cfg.mode;
             Menu m("newgame");
-            m.title("Neues Spiel")
-                .choice(C_MODE, "Spielmodus", {"Zwei Spieler (lokal)", "Gegen Computer"}, &modeIdx);
+            m.title(i18n::tr("Neues Spiel"))
+                .choice(C_MODE, i18n::tr("Spielmodus"), {i18n::tr("Zwei Spieler (lokal)"), i18n::tr("Gegen Computer")}, &modeIdx);
             if (modeIdx == 1) {
-                m.choice(C_COLOR, "Deine Farbe", {"Weiß", "Schwarz", "Zufall"}, &cfg.colorChoice)
-                    .choice(C_LEVEL, "Spielstärke", levels, &cfg.aiLevel);
+                m.choice(C_COLOR, i18n::tr("Deine Farbe"), {i18n::tr("Weiß"), i18n::tr("Schwarz"), i18n::tr("Zufall")}, &cfg.colorChoice)
+                    .choice(C_LEVEL, i18n::tr("Spielstärke"), levels, &cfg.aiLevel);
             }
-            m.choice(C_TIME, "Bedenkzeit", tcs, &cfg.timeControl)
+            m.choice(C_TIME, i18n::tr("Bedenkzeit"), tcs, &cfg.timeControl)
                 .space(8)
-                .button(B_START, "Partie starten")
-                .button(B_BACK, "Zurück")
+                .button(B_START, i18n::tr("Partie starten"))
+                .button(B_BACK, i18n::tr("Zurück"))
                 .width(560);
             int r = m.run();
             cfg.mode = modeIdx;
@@ -674,25 +675,25 @@ void ChessModule::runMenus() {
             break;
         case Screen::Help: {
             Menu m("help");
-            m.title("Steuerung");
+            m.title(i18n::tr("Steuerung"));
             if (platform::touch()) {
-                m.label("Figur antippen, dann das Zielfeld – oder die Figur ziehen", gui::col::TEXT, 20)
-                    .label("Zug zurücknehmen und Brett drehen: im Menü", gui::col::TEXT, 20);
+                m.label(i18n::tr("Figur antippen, dann das Zielfeld – oder die Figur ziehen"), gui::col::TEXT, 20)
+                    .label(i18n::tr("Zug zurücknehmen und Brett drehen: im Menü"), gui::col::TEXT, 20);
                 hud::touchHelp(m);
             } else {
-                m.label("Linksklick: Figur wählen, dann Zielfeld klicken", gui::col::TEXT, 20)
-                    .label("…oder Figur mit gedrückter Maustaste ziehen", gui::col::TEXT, 20)
-                    .label("Rechte/mittlere Maustaste, Pfeiltasten, WASD: Kamera drehen", gui::col::TEXT, 20)
-                    .label("Mausrad / Bild↑↓: Zoomen    C: Kamera zurücksetzen", gui::col::TEXT, 20)
-                    .label("F: Brett drehen    M: Zugliste ein/aus", gui::col::TEXT, 20)
-                    .label("U oder Strg+Z: Zug zurücknehmen (lokal & gegen Computer)", gui::col::TEXT, 20)
-                    .label("Enter / T: Chat im Netzwerkspiel    Esc: Menü", gui::col::TEXT, 20);
+                m.label(i18n::tr("Linksklick: Figur wählen, dann Zielfeld klicken"), gui::col::TEXT, 20)
+                    .label(i18n::tr("…oder Figur mit gedrückter Maustaste ziehen"), gui::col::TEXT, 20)
+                    .label(i18n::tr("Rechte/mittlere Maustaste, Pfeiltasten, WASD: Kamera drehen"), gui::col::TEXT, 20)
+                    .label(i18n::tr("Mausrad / Bild↑↓: Zoomen    C: Kamera zurücksetzen"), gui::col::TEXT, 20)
+                    .label(i18n::tr("F: Brett drehen    M: Zugliste ein/aus"), gui::col::TEXT, 20)
+                    .label(i18n::tr("U oder Strg+Z: Zug zurücknehmen (lokal & gegen Computer)"), gui::col::TEXT, 20)
+                    .label(i18n::tr("Enter / T: Chat im Netzwerkspiel    Esc: Menü"), gui::col::TEXT, 20);
             }
             m.space(6)
-                .label("Netzwerk: Ein Spieler eröffnet (Host), der andere verbindet sich", gui::col::DIM, 18)
-                .label("mit dessen IP-Adresse. Standard-Port ist 5555 (TCP).", gui::col::DIM, 18)
+                .label(i18n::tr("Netzwerk: Ein Spieler eröffnet (Host), der andere verbindet sich"), gui::col::DIM, 18)
+                .label(i18n::tr("mit dessen IP-Adresse. Standard-Port ist 5555 (TCP)."), gui::col::DIM, 18)
                 .space(8)
-                .button(B_BACK, "Zurück")
+                .button(B_BACK, i18n::tr("Zurück"))
                 .width(700);
             int r = m.run();
             if (r == B_BACK || r == gui::BACK) screen = Screen::Main;
@@ -712,15 +713,15 @@ void ChessModule::runPopups() {
         case Popup::Pause: {
             bool net = mode == Mode::Network;
             Menu m("pause");
-            m.title("Pause")
-                .button(B_RESUME, "Weiterspielen")
-                .button(B_UNDO, "Zug zurücknehmen", !net && !game.moves.empty())
-                .button(B_DRAW, net ? "Remis anbieten" : "Remis vereinbaren", !game.over() && mode != Mode::Computer)
-                .button(B_RESIGN, "Aufgeben", !game.over())
-                .button(B_FLIP, "Brett drehen")
-                .button(B_SAVE_PGN, "Partie speichern (PGN)", !game.moves.empty())
-                .button(B_SETTINGS, "Einstellungen")
-                .button(B_MAINMENU, net ? "Spiel verlassen" : "Hauptmenü")
+            m.title(i18n::tr("Pause"))
+                .button(B_RESUME, i18n::tr("Weiterspielen"))
+                .button(B_UNDO, i18n::tr("Zug zurücknehmen"), !net && !game.moves.empty())
+                .button(B_DRAW, net ? i18n::tr("Remis anbieten") : i18n::tr("Remis vereinbaren"), !game.over() && mode != Mode::Computer)
+                .button(B_RESIGN, i18n::tr("Aufgeben"), !game.over())
+                .button(B_FLIP, i18n::tr("Brett drehen"))
+                .button(B_SAVE_PGN, i18n::tr("Partie speichern (PGN)"), !game.moves.empty())
+                .button(B_SETTINGS, i18n::tr("Einstellungen"))
+                .button(B_MAINMENU, net ? i18n::tr("Spiel verlassen") : i18n::tr("Hauptmenü"))
                 .width(440);
             switch (m.run()) {
                 case B_RESUME:
@@ -730,7 +731,7 @@ void ChessModule::runPopups() {
                     popup = Popup::None;
                     if (net) {
                         lobby.send("DRAW_OFFER");
-                        toast("Remis angeboten", gui::col::DIM);
+                        toast(i18n::tr("Remis angeboten"), gui::col::DIM);
                     } else {
                         game.finish(Result::Draw, Reason::Agreement);
                         onGameOver();
@@ -747,9 +748,9 @@ void ChessModule::runPopups() {
         case Popup::Promotion: {
             int color = game.pos.side;
             Menu m("promo");
-            m.title("Umwandlung");
+            m.title(i18n::tr("Umwandlung"));
             const int types[4] = {QUEEN, ROOK, BISHOP, KNIGHT};
-            const char* label[4] = {"Dame", "Turm", "Läufer", "Springer"};
+            const char* label[4] = {i18n::tr("Dame"), i18n::tr("Turm"), i18n::tr("Läufer"), i18n::tr("Springer")};
             for (int i = 0; i < 4; i++)
                 m.button(B_PROMO + types[i], std::string(pieceGlyph(types[i], color)) + " " + label[i], true, i > 0, 24);
             m.width(700);
@@ -766,27 +767,27 @@ void ChessModule::runPopups() {
             break;
         }
         case Popup::GameOver: {
-            std::string headline = reasonText(game.reason);
-            std::string sub = resultText(game.result);
+            std::string headline = i18n::tr(reasonText(game.reason));
+            std::string sub = i18n::tr(resultText(game.result));
             Color subColor = gui::col::TEXT;
             if (mode != Mode::Local && game.result != Result::Draw) {
                 bool won = (game.result == Result::WhiteWins) == (localColor == SIDE_WHITE);
-                sub = won ? "Du hast gewonnen!" : "Du hast verloren.";
+                sub = won ? i18n::tr("Du hast gewonnen!") : i18n::tr("Du hast verloren.");
                 subColor = won ? gui::col::GOOD : gui::col::WARN;
             }
             bool net = mode == Mode::Network;
             bool connected = lobby.connected();
-            std::string rematch = !net ? "Neue Partie" : rematchOffered ? "Revanche annehmen"
-                                : rematchRequested ? "Revanche angefragt…" : "Revanche anbieten";
+            std::string rematch = !net ? i18n::tr("Neue Partie") : rematchOffered ? i18n::tr("Revanche annehmen")
+                                : rematchRequested ? i18n::tr("Revanche angefragt…") : i18n::tr("Revanche anbieten");
             Menu m("gameover");
             m.title(headline + "!")
                 .label(sub, subColor, 30)
-                .label(std::to_string((game.moves.size() + 1) / 2) + " Züge", gui::col::DIM, 18)
+                .label(std::to_string((game.moves.size() + 1) / 2) + i18n::tr(" Züge"), gui::col::DIM, 18)
                 .space(8)
                 .button(B_REMATCH, rematch, !net || (connected && !rematchRequested))
-                .button(B_VIEW, "Brett ansehen")
-                .button(B_SAVE_PGN, "Partie speichern (PGN)")
-                .button(B_MAINMENU, "Hauptmenü")
+                .button(B_VIEW, i18n::tr("Brett ansehen"))
+                .button(B_SAVE_PGN, i18n::tr("Partie speichern (PGN)"))
+                .button(B_MAINMENU, i18n::tr("Hauptmenü"))
                 .width(480);
             switch (m.run()) {
                 case B_REMATCH:
@@ -810,11 +811,11 @@ void ChessModule::runPopups() {
         }
         case Popup::DrawOffer: {
             Menu m("drawoffer");
-            m.title("Remisangebot")
-                .label(names[localColor ^ 1] + " bietet Remis an.")
+            m.title(i18n::tr("Remisangebot"))
+                .label(names[localColor ^ 1] + i18n::tr(" bietet Remis an."))
                 .space(8)
-                .button(B_ACCEPT, "Annehmen")
-                .button(B_DECLINE, "Ablehnen", true, true)
+                .button(B_ACCEPT, i18n::tr("Annehmen"))
+                .button(B_DECLINE, i18n::tr("Ablehnen"), true, true)
                 .width(480);
             int r = m.run();
             if (r == B_ACCEPT) {
@@ -861,18 +862,18 @@ void ChessModule::drawHud() {
     std::string status;
     Color sc = gui::col::TEXT;
     if (game.over()) {
-        status = std::string(resultText(game.result)) + " – " + reasonText(game.reason);
+        status = std::string(i18n::tr(resultText(game.result))) + " – " + i18n::tr(reasonText(game.reason));
         sc = gui::col::FOCUS;
     } else if (mode == Mode::Computer && game.pos.side != localColor) {
-        status = "Computer denkt nach" + std::string(1 + int(GetTime() * 3) % 3, '.');
+        status = i18n::tr("Computer denkt nach") + std::string(1 + int(GetTime() * 3) % 3, '.');
     } else if (mode == Mode::Network && game.pos.side != localColor) {
-        status = names[localColor ^ 1] + " ist am Zug";
+        status = names[localColor ^ 1] + i18n::tr(" ist am Zug");
     } else {
-        status = mode == Mode::Local ? std::string(game.pos.side == SIDE_WHITE ? "Weiß" : "Schwarz") + " am Zug"
-                                     : "Du bist am Zug";
+        status = mode == Mode::Local ? std::string(game.pos.side == SIDE_WHITE ? i18n::tr("Weiß") : i18n::tr("Schwarz")) + i18n::tr(" am Zug")
+                                     : i18n::tr("Du bist am Zug");
     }
     if (!game.over() && game.pos.inCheck()) {
-        status += "  –  Schach!";
+        status += i18n::tr("  –  Schach!");
         sc = gui::col::WARN;
     }
     hud::status(status, sc);
@@ -883,8 +884,8 @@ void ChessModule::drawHud() {
         hud::moveList(plies);
     }
 
-    std::string hint = "Esc: Menü   ·   Rechte Maustaste: Kamera";
-    if (mode == Mode::Network) hint += "   ·   Enter: Chat";
+    std::string hint = i18n::tr("Esc: Menü   ·   Rechte Maustaste: Kamera");
+    if (mode == Mode::Network) hint += i18n::tr("   ·   Enter: Chat");
     hud::Action tap = hud::controls(hint, mode == Mode::Network);
     if (popup == Popup::None && !blocked()) {
         if (tap == hud::Action::Menu) {

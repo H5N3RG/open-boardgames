@@ -1,3 +1,4 @@
+#include "i18n.hpp"
 #include "net.hpp"
 
 #include <chrono>
@@ -62,7 +63,7 @@ std::string errorText(int e) {
     while (n > 0 && (wide[n - 1] == L'\r' || wide[n - 1] == L'\n' || wide[n - 1] == L' ')) n--;
     char utf8[768];
     int len = n ? WideCharToMultiByte(CP_UTF8, 0, wide, int(n), utf8, int(sizeof utf8), nullptr, nullptr) : 0;
-    return len > 0 ? std::string(utf8, size_t(len)) : "Fehler " + std::to_string(e);
+    return len > 0 ? std::string(utf8, size_t(len)) : i18n::tr("Fehler ") + std::to_string(e);
 }
 std::string resolveError(int rc) { return errorText(rc); }
 // Nur ein Programm je Port; SO_REUSEADDR liesse unter Windows ein zweites zu
@@ -180,7 +181,7 @@ bool Connection::host(int port) {
     if (rc < 0 || listen(fd, 1) < 0) {
         std::string e = errorText(lastError());
         closeSocket(fd);
-        fail("Port " + std::to_string(port) + " nicht verfügbar: " + e);
+        fail("Port " + std::to_string(port) + i18n::tr(" nicht verfügbar: ") + e);
         return false;
     }
     setNonBlocking(fd);
@@ -199,7 +200,7 @@ bool Connection::connect(const std::string& host, int port) {
     std::string ps = std::to_string(port);
     int rc = getaddrinfo(host.c_str(), ps.c_str(), &hints, &res);
     if (rc != 0 || !res) {
-        fail("Adresse unbekannt: " + resolveError(rc));
+        fail(i18n::tr("Adresse unbekannt: ") + resolveError(rc));
         return false;
     }
     int fd = int(socket(res->ai_family, SOCK_STREAM, 0));
@@ -217,7 +218,7 @@ bool Connection::connect(const std::string& host, int port) {
     if (rc < 0 && !connecting(err)) {
         std::string e = errorText(err);
         closeSocket(fd);
-        fail("Verbindung fehlgeschlagen: " + e);
+        fail(i18n::tr("Verbindung fehlgeschlagen: ") + e);
         return false;
     }
     fd_ = fd;
@@ -249,7 +250,7 @@ void Connection::poll() {
             int err = 0;
             socklen_t len = sizeof err;
             getsockopt(fd_, SOL_SOCKET, SO_ERROR, (char*)&err, &len);
-            if (err) { fail("Verbindung fehlgeschlagen: " + errorText(err)); return; }
+            if (err) { fail(i18n::tr("Verbindung fehlgeschlagen: ") + errorText(err)); return; }
             state_ = State::Connected;
             lastRecv_ = now();
         }
@@ -263,15 +264,15 @@ void Connection::poll() {
         if (n > 0) {
             inbuf_.append(buf, size_t(n));
             lastRecv_ = now();
-            if (inbuf_.size() > 1 << 20) { fail("Protokollfehler"); return; }
+            if (inbuf_.size() > 1 << 20) { fail(i18n::tr("Protokollfehler")); return; }
         } else if (n == 0) {
             closeSocket(fd_);
             fd_ = -1;
             state_ = State::Closed;
-            error_ = "Gegner hat die Verbindung getrennt";
+            error_ = i18n::tr("Gegner hat die Verbindung getrennt");
             break;
         } else {
-            if (int e = lastError(); !wouldBlock(e)) fail("Verbindung verloren: " + errorText(e));
+            if (int e = lastError(); !wouldBlock(e)) fail(i18n::tr("Verbindung verloren: ") + errorText(e));
             break;
         }
     }
@@ -290,7 +291,7 @@ void Connection::flush() {
         if (n > 0) {
             outbuf_.erase(0, size_t(n));
         } else {
-            if (int e = lastError(); n < 0 && !wouldBlock(e)) fail("Senden fehlgeschlagen: " + errorText(e));
+            if (int e = lastError(); n < 0 && !wouldBlock(e)) fail(i18n::tr("Senden fehlgeschlagen: ") + errorText(e));
             break;
         }
     }
